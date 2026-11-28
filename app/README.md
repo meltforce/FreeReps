@@ -1,9 +1,9 @@
 # FreeReps iOS App
 
-> **Version 2.2 is available in the App Store.** It syncs on iOS 27, sends only
-> what HealthKit added since the last sync, and adds a Home Screen widget and a
-> Shortcuts action. It needs iOS 27
-> and a FreeReps server 2.2.
+> **Version 2.3 is available in the App Store.** It signs in to a server that
+> uses application login, and the sync dashboard shows how many records the
+> server holds per category. It needs iOS 27; Sign In and the record counts
+> need a FreeReps server 2.3.
 
 [![Download on the App Store](https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg)](https://apps.apple.com/us/app/freereps/id6760661354)
 

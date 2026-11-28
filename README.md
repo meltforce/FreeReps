@@ -7,16 +7,11 @@ Oura, Withings, Hevy, openGym and Alpha Progression, stores it persistently, vis
 it through a web dashboard with freely configurable correlations, and exposes it
 as an MCP server for LLMs.
 
-> **FreeReps for iOS 2.2 is available in the
-> [App Store](https://apps.apple.com/us/app/freereps/id6760661354).** It syncs
-> on iOS 27, sends only what HealthKit added since the last sync, and starts a
-> sync from the app, a Home Screen widget or Siri. It needs a FreeReps server of the same release, 2.2. See
-> [iOS app](#ios-app).
->
-> **FreeReps for iOS 2.3, which signs in to a server without Tailscale, is in
-> App Store review.** Until it is released, the App Store carries 2.2, which
-> reaches a server through Tailscale only; keep Tailscale enabled on the server
-> until the app is updated.
+> **FreeReps for iOS 2.3 is available in the
+> [App Store](https://apps.apple.com/us/app/freereps/id6760661354).** It signs
+> in to a server that uses application login, so the server no longer has to
+> be reached through Tailscale. Sign-in needs a FreeReps server 2.3; a server
+> reached through Tailscale works as before. See [iOS app](#ios-app).
 
 ## Dashboard Features
 
@@ -77,7 +72,8 @@ Apple Health data straight to your server:
 - **Your server decides** — metrics switched off in **Settings → Ingest** are
   skipped before the app reads HealthKit.
 
-Version 2.2 needs iOS 27 and a FreeReps server 2.2. Setup, the Shortcuts
+Version 2.3 needs iOS 27; Sign In and the record counts on the sync dashboard
+need a FreeReps server 2.3. Setup, the Shortcuts
 triggers that work and the developer notes are in [`app/README.md`](app/README.md).
 
 ## Why FreeReps?
@@ -230,9 +226,9 @@ rows count — see [`archive/DECISIONS.md`](archive/DECISIONS.md), 2026-09-25.
 ### FreeReps iOS app
 
 1. Install [FreeReps](https://apps.apple.com/us/app/freereps/id6760661354) on
-   an iPhone in your tailnet.
-2. In **Settings**, set the host to the server's Tailscale name and grant the
-   Apple Health permissions. On iOS 27, choose **All Recorded Data** in the
+   an iPhone that reaches the server, through the tailnet or a public address.
+2. In **Settings**, set the server's host, tap **Sign In** if the server uses
+   application login, and grant the Apple Health permissions. On iOS 27, choose **All Recorded Data** in the
    second permission step; **Past 30 Days** hides everything older.
 3. Under **Advanced**, choose how far back the first sync reaches, then tap
    **Full Sync** on the Sync tab.
