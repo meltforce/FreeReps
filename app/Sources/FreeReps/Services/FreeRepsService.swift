@@ -11,7 +11,7 @@ enum FreeRepsError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidURL: return "Invalid FreeReps URL"
+        case .invalidURL: return "Invalid server address — enter a host, host:port or an https:// URL"
         case .httpError(let code, let body): return "HTTP \(code): \(body)"
         case .unauthorized: return "Access token missing or invalid — create one under Settings → Account in the FreeReps web UI"
         case .forbidden: return "Access denied — the access token lacks the api scope or the account is disabled"
@@ -88,7 +88,8 @@ actor FreeRepsService {
     static let clientID = "freereps-ios"
 
     private let session: URLSession
-    private let baseURL: URL
+    /// nil when the configured address does not parse; every request then throws `invalidURL`.
+    private let baseURL: URL?
     /// Personal access token, nil when none applies to the configured host.
     private let accessToken: String?
 
@@ -101,9 +102,14 @@ actor FreeRepsService {
         self.session = URLSession(configuration: sessionConfig)
     }
 
+    private func endpoint(_ path: String) throws -> URL {
+        guard let baseURL else { throw FreeRepsError.invalidURL }
+        return baseURL.appendingPathComponent(path)
+    }
+
     /// POST a FreeReps payload to FreeReps and return the ingest result.
     func ingest(_ payload: FreeRepsPayload) async throws -> IngestResult {
-        let url = baseURL.appendingPathComponent("api/v1/ingest/")
+        let url = try endpoint("api/v1/ingest/")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -161,7 +167,7 @@ actor FreeRepsService {
 
     /// Upload a CSV file to the unified import endpoint.
     func uploadCSV(data: Data) async throws -> ImportResult {
-        let url = baseURL.appendingPathComponent("api/v1/import")
+        let url = try endpoint("api/v1/import")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("text/csv", forHTTPHeaderField: "Content-Type")
@@ -178,7 +184,7 @@ actor FreeRepsService {
 
     /// Ping FreeReps to verify connectivity and identity.
     func ping() async throws -> String {
-        let url = baseURL.appendingPathComponent("api/v1/me")
+        let url = try endpoint("api/v1/me")
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
 
@@ -190,7 +196,10 @@ actor FreeRepsService {
 
     /// GET a JSON response from a FreeReps endpoint.
     func get(path: String, queryItems: [URLQueryItem] = []) async throws -> Data {
-        var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        let endpointURL = try endpoint(path)
+        guard var components = URLComponents(url: endpointURL, resolvingAgainstBaseURL: false) else {
+            throw FreeRepsError.invalidURL
+        }
         if !queryItems.isEmpty {
             components.queryItems = queryItems
         }

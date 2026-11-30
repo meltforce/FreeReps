@@ -55,7 +55,11 @@ final class SettingsViewModel: ObservableObject {
         isSigningIn = true
         signInError = nil
         signInNotice = nil
-        let baseURL = config.baseURL
+        guard let baseURL = config.baseURL else {
+            isSigningIn = false
+            signInError = FreeRepsError.invalidURL.localizedDescription
+            return
+        }
         Task {
             defer { isSigningIn = false }
             do {
@@ -86,7 +90,7 @@ final class SettingsViewModel: ObservableObject {
         Task {
             defer { isSigningIn = false }
             var revokeFailure: String?
-            if !token.isEmpty {
+            if !token.isEmpty, let baseURL {
                 do {
                     try await AppLogin.revoke(baseURL: baseURL, token: token)
                 } catch {

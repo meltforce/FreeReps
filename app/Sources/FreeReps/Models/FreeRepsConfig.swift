@@ -23,9 +23,29 @@ struct FreeRepsConfig: Codable, Equatable {
         backfillDays: 730
     )
 
-    var baseURL: URL {
+    /// The server address, nil when the host field does not parse.
+    ///
+    /// The field takes a bare host, `host:port` or an `http(s)://` URL. A port or
+    /// scheme written into it replaces `port` and `useHTTPS`; a URL without a port
+    /// uses its scheme's default. Since 2.3.0 the field is the only place a port
+    /// can be entered.
+    var baseURL: URL? {
+        let entry = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !entry.isEmpty else { return nil }
+        let hasScheme = entry.contains("://")
         let scheme = useHTTPS ? "https" : "http"
-        return URL(string: "\(scheme)://\(host):\(port)")!
+        guard var components = URLComponents(string: hasScheme ? entry : "\(scheme)://\(entry)"),
+              components.scheme == "https" || components.scheme == "http",
+              let parsedHost = components.host, !parsedHost.isEmpty else {
+            return nil
+        }
+        if components.port == nil && !hasScheme {
+            components.port = Int(port)
+        }
+        components.path = ""
+        components.query = nil
+        components.fragment = nil
+        return components.url
     }
 
     /// Token for the `Authorization` header, nil when none is stored.

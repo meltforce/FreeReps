@@ -16,7 +16,12 @@ struct FreeRepsSettingsView: View {
             } header: {
                 Text("Connection")
             } footer: {
-                Text("The server must be reachable from this iPhone (Tailscale or a public address).")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("A host, host:port or an https:// URL. The server must be reachable from this iPhone (Tailscale or a public address).")
+                    if !vm.config.host.trimmingCharacters(in: .whitespaces).isEmpty && vm.config.baseURL == nil {
+                        Text("This address cannot be parsed.").foregroundStyle(.red)
+                    }
+                }
             }
 
             Section {
