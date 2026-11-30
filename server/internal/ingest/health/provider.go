@@ -618,6 +618,11 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 				return fmt.Errorf("inserting workout HR: %w", err)
 			}
 			result.WorkoutHRPoints += n
+			if n > 0 {
+				if err := p.db.FillMissingWorkoutHeartRateSummary(ctx, userID, workoutID); err != nil {
+					return err
+				}
+			}
 		}
 
 		// Insert route data

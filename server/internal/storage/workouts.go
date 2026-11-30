@@ -236,6 +236,28 @@ func (db *DB) FillWorkoutHeartRateFromMetrics(ctx context.Context, userID int, w
 	return inserted, nil
 }
 
+// FillMissingWorkoutHeartRateSummary sets avg, min and max heart rate of a
+// workout that has none, from the minutes in workout_heart_rate. A workout sent
+// again by a later sync is not updated (InsertWorkout keeps the first row), but
+// its minutes are inserted; without this its summary stayed NULL although the
+// series was complete. A summary that is already set is left alone.
+func (db *DB) FillMissingWorkoutHeartRateSummary(ctx context.Context, userID int, workoutID uuid.UUID) error {
+	_, err := db.Pool.Exec(ctx,
+		`UPDATE workouts w SET
+		   avg_heart_rate = s.avg_bpm,
+		   min_heart_rate = s.min_bpm,
+		   max_heart_rate = s.max_bpm
+		 FROM (SELECT AVG(avg_bpm) AS avg_bpm, MIN(min_bpm) AS min_bpm, MAX(max_bpm) AS max_bpm
+		       FROM workout_heart_rate
+		       WHERE workout_id = $1 AND user_id = $2) s
+		 WHERE w.id = $1 AND w.user_id = $2 AND w.avg_heart_rate IS NULL AND s.avg_bpm IS NOT NULL`,
+		workoutID, userID)
+	if err != nil {
+		return fmt.Errorf("filling workout heart rate summary: %w", err)
+	}
+	return nil
+}
+
 // InsertWorkoutRoutes batch-inserts workout route points. Returns count inserted.
 func (db *DB) InsertWorkoutRoutes(ctx context.Context, rows []models.WorkoutRouteRow) (int64, error) {
 	if len(rows) == 0 {

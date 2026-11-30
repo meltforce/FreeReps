@@ -204,3 +204,51 @@ func TestInsertWorkoutHeartRateBeyondOneStatement(t *testing.T) {
 		t.Fatalf("inserted %d rows, want %d", n, samples)
 	}
 }
+
+// TestMissingHeartRateSummaryIsFilled covers a full re-sync of history: the
+// workout row already exists without heart rate, the minutes arrive with the
+// second delivery, and InsertWorkout keeps the first row. The summary was left
+// NULL for every such workout (https://github.com/meltforce/FreeReps/issues/5).
+// A summary that is already set must not be replaced.
+func TestMissingHeartRateSummaryIsFilled(t *testing.T) {
+	db := hrTestDB(t)
+	ctx := context.Background()
+
+	start := time.Date(2026, 9, 21, 10, 0, 0, 0, time.UTC)
+	empty := hrWorkout(t, db, start, start.Add(30*time.Minute))
+	set := hrWorkout(t, db, start.Add(time.Hour), start.Add(90*time.Minute))
+	if _, err := db.Pool.Exec(ctx,
+		`UPDATE workouts SET avg_heart_rate = 140, min_heart_rate = 100, max_heart_rate = 170 WHERE id = $1`, set); err != nil {
+		t.Fatalf("setting summary: %v", err)
+	}
+
+	minute := func(id uuid.UUID, at time.Time, lo, avg, hi float64) models.WorkoutHRRow {
+		return models.WorkoutHRRow{Time: at, WorkoutID: id, UserID: hrTestUser, MinBPM: &lo, AvgBPM: &avg, MaxBPM: &hi, Source: ""}
+	}
+	if _, err := db.InsertWorkoutHeartRate(ctx, []models.WorkoutHRRow{
+		minute(empty, start, 90, 100, 110),
+		minute(empty, start.Add(time.Minute), 110, 120, 150),
+		minute(set, start.Add(time.Hour), 60, 70, 80),
+	}); err != nil {
+		t.Fatalf("inserting minutes: %v", err)
+	}
+	for _, id := range []uuid.UUID{empty, set} {
+		if err := db.FillMissingWorkoutHeartRateSummary(ctx, hrTestUser, id); err != nil {
+			t.Fatalf("filling summary: %v", err)
+		}
+	}
+
+	for _, c := range []struct {
+		id            uuid.UUID
+		avg, min, max float64
+	}{{empty, 110, 90, 150}, {set, 140, 100, 170}} {
+		var avg, lo, hi float64
+		if err := db.Pool.QueryRow(ctx,
+			`SELECT avg_heart_rate, min_heart_rate, max_heart_rate FROM workouts WHERE id = $1`, c.id).Scan(&avg, &lo, &hi); err != nil {
+			t.Fatalf("reading summary: %v", err)
+		}
+		if avg != c.avg || lo != c.min || hi != c.max {
+			t.Errorf("workout %s: avg/min/max = %v/%v/%v, want %v/%v/%v", c.id, avg, lo, hi, c.avg, c.min, c.max)
+		}
+	}
+}
