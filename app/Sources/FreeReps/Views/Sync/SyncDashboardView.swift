@@ -47,12 +47,6 @@ struct SyncDashboardView: View {
                 vm.checkPrerequisites()
                 vm.refreshLatestHealthKitDates()
             }
-            .onChange(of: vm.isFullSyncRunning) { _, isRunning in
-                UIApplication.shared.isIdleTimerDisabled = isRunning && keepScreenOnDuringSync
-            }
-            .onDisappear {
-                UIApplication.shared.isIdleTimerDisabled = false
-            }
             .alert("Sync Prerequisites", isPresented: $vm.showPrerequisiteAlert) {
                 Button("Continue Anyway") { }
                 Button("Cancel Sync", role: .cancel) {
