@@ -151,6 +151,14 @@ enum HealthDataTypes {
         // iOS 16+
         .init(id: HKQuantityTypeIdentifier.heartRateRecoveryOneMinute.rawValue, displayName: "Heart Rate Recovery", category: .vitals, unit: HKUnit(from: "count/min"), unitString: "bpm"),
         .init(id: HKQuantityTypeIdentifier.appleSleepingWristTemperature.rawValue, displayName: "Sleeping Wrist Temperature", category: .body, unit: .degreeCelsius(), unitString: "°C"),
+        // Running dynamics, recorded by the watch during outdoor runs. Individual
+        // samples like the cycling metrics: the server reads running_* as qty, and
+        // an aggregated min/avg/max point would not parse.
+        .init(id: HKQuantityTypeIdentifier.runningSpeed.rawValue, displayName: "Running Speed", category: .mobility, unit: HKUnit.meter().unitDivided(by: .second()), unitString: "m/s"),
+        .init(id: HKQuantityTypeIdentifier.runningStrideLength.rawValue, displayName: "Running Stride Length", category: .mobility, unit: .meter(), unitString: "m"),
+        .init(id: HKQuantityTypeIdentifier.runningGroundContactTime.rawValue, displayName: "Ground Contact Time", category: .mobility, unit: .secondUnit(with: .milli), unitString: "ms"),
+        .init(id: HKQuantityTypeIdentifier.runningVerticalOscillation.rawValue, displayName: "Vertical Oscillation", category: .mobility, unit: .meterUnit(with: .centi), unitString: "cm"),
+        .init(id: HKQuantityTypeIdentifier.runningPower.rawValue, displayName: "Running Power", category: .mobility, unit: .watt(), unitString: "W"),
         // iOS 17+ — raw string IDs because the deployment target is iOS 16
         .init(id: "HKQuantityTypeIdentifierTimeInDaylight", displayName: "Time in Daylight", category: .activity, unit: .second(), unitString: "s"),
         .init(id: "HKQuantityTypeIdentifierPhysicalEffort", displayName: "Physical Effort", category: .activity,

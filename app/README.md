@@ -23,7 +23,7 @@ This app is based on [HealthBeat](https://github.com/kempu/HealthBeat) by kempu,
 
 ## What it syncs
 
-- **54 quantity types** — activity and energy, distances, body weight and composition, heart rate and HRV, resting and walking heart rate, heart rate recovery, respiratory rate, SpO2, VO2 max, body and wrist temperature, time in daylight, effort scores, cycling metrics, nutrition (energy, macronutrients, selected minerals and vitamins, caffeine, water)
+- **59 quantity types** — activity and energy, distances, body weight and composition, heart rate and HRV, resting and walking heart rate, heart rate recovery, respiratory rate, SpO2, VO2 max, body and wrist temperature, time in daylight, effort scores, cycling metrics, running dynamics, nutrition (energy, macronutrients, selected minerals and vitamins, caffeine, water)
 - **2 category types** — sleep analysis and mindful sessions
 - **Workouts** — activity type, duration, energy burned, distance, per-minute heart rate
 - **Blood pressure** — systolic/diastolic correlation pairs

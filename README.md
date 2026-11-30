@@ -66,7 +66,7 @@ Apple Health data straight to your server:
   the last sync, or the Shortcuts action "Sync Health Data" for Siri, the Action
   button and personal automations. There is no background sync: HealthKit is
   unreadable while the iPhone is locked.
-- **A fixed set of data** — 56 HealthKit types covering activity, body, vitals,
+- **A fixed set of data** — 61 HealthKit types covering activity, body, vitals,
   nutrition, sleep, workouts with routes, blood pressure and state of mind. Diagnoses,
   clinical records, prescriptions and symptoms are not read.
 - **Your server decides** — metrics switched off in **Settings → Ingest** are
