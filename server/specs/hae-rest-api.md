@@ -169,7 +169,7 @@ Heart rate uses capitalized `Min`, `Avg`, `Max` fields:
   "units": "hr",
   "data": [
     {
-      "date": "2024-02-06",
+      "date": "2024-02-06 00:00:00 -0800",
       "totalSleep": 7.5,
       "asleep": 7.0,
       "core": 3.5,

@@ -404,6 +404,18 @@ func convertMetricDataPoint(name, units string, raw json.RawMessage, userID int)
 	return row, nil
 }
 
+// aggregatedSleepDate returns the night's date as midnight UTC. Health Auto
+// Export sends it with a time and offset ("2026-10-21 00:00:00 -0700"), older
+// payloads date-only. The day is read in the offset that was sent: converting
+// to UTC first would file a night east of UTC under the previous date.
+func aggregatedSleepDate(s string) (time.Time, error) {
+	t, err := models.ParseHealthTime(s)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), nil
+}
+
 func (p *Provider) processSleep(ctx context.Context, m models.HealthMetric, userID int, result *ingest.Result) error {
 	// Sessions and stages both, so the night does not arrive twice in either
 	// shape. See sleepClaimedBySync.
@@ -424,7 +436,7 @@ func (p *Provider) processSleep(ctx context.Context, m models.HealthMetric, user
 				p.log.Warn("skipping aggregated sleep point", "error", err)
 				continue
 			}
-			date, err := time.Parse("2006-01-02", dp.Date)
+			date, err := aggregatedSleepDate(dp.Date)
 			if err != nil {
 				p.log.Warn("skipping sleep: bad date", "date", dp.Date, "error", err)
 				continue

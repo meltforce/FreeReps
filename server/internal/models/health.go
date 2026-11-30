@@ -118,7 +118,7 @@ type BloodPressureDataPoint struct {
 
 // SleepAggregated is a nightly sleep summary (Summarize Data: ON).
 type SleepAggregated struct {
-	Date       string  `json:"date"` // date-only: "2024-02-06"
+	Date       string  `json:"date"` // "2024-02-06 00:00:00 -0800"; older payloads date-only
 	TotalSleep float64 `json:"totalSleep"`
 	Asleep     float64 `json:"asleep"`
 	Core       float64 `json:"core"`
