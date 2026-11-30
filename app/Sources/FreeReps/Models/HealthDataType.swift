@@ -123,6 +123,29 @@ enum HealthDataTypes {
         // Mobility & Fitness
         .init(id: HKQuantityTypeIdentifier.vo2Max.rawValue, displayName: "VO2 Max", category: .mobility, unit: HKUnit.literUnit(with: .milli).unitDivided(by: HKUnit.gramUnit(with: .kilo).unitMultiplied(by: HKUnit.minute())), unitString: "mL/kg·min"),
         // Nutrition
+        // Every mass is sent in g, micronutrients included: app versions before
+        // 2.1 stored these metrics in g, and the server sums a metric's rows
+        // without converting units. Caffeine and water stay individual samples,
+        // as they have always been sent: an hourly sum would overlap the samples
+        // already stored for the most recent hours.
+        .init(id: HKQuantityTypeIdentifier.dietaryEnergyConsumed.rawValue, displayName: "Energy Consumed", category: .nutrition, unit: .kilocalorie(), unitString: "kcal", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryProtein.rawValue, displayName: "Protein", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryCarbohydrates.rawValue, displayName: "Carbohydrates", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietarySugar.rawValue, displayName: "Sugar", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryFiber.rawValue, displayName: "Fiber", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryFatTotal.rawValue, displayName: "Total Fat", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryFatSaturated.rawValue, displayName: "Saturated Fat", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryFatMonounsaturated.rawValue, displayName: "Monounsaturated Fat", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryFatPolyunsaturated.rawValue, displayName: "Polyunsaturated Fat", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryCholesterol.rawValue, displayName: "Cholesterol", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietarySodium.rawValue, displayName: "Sodium", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryPotassium.rawValue, displayName: "Potassium", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryCalcium.rawValue, displayName: "Calcium", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryIron.rawValue, displayName: "Iron", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryMagnesium.rawValue, displayName: "Magnesium", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryZinc.rawValue, displayName: "Zinc", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryVitaminC.rawValue, displayName: "Vitamin C", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
+        .init(id: HKQuantityTypeIdentifier.dietaryVitaminD.rawValue, displayName: "Vitamin D", category: .nutrition, unit: .gram(), unitString: "g", syncStrategy: .aggregateCumulative(interval: 3600)),
         .init(id: HKQuantityTypeIdentifier.dietaryCaffeine.rawValue, displayName: "Caffeine", category: .nutrition, unit: .gram(), unitString: "g"),
         .init(id: HKQuantityTypeIdentifier.dietaryWater.rawValue, displayName: "Water", category: .nutrition, unit: .liter(), unitString: "L"),
         // iOS 16+
