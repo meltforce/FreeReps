@@ -55,9 +55,16 @@ struct FreeRepsConfig: Codable, Equatable {
     }
 
     /// Earliest date to backfill from, based on `backfillDays`.
+    ///
+    /// Rounded down to midnight UTC: the server ranks the clients of a cumulative
+    /// metric per UTC day, so a first day the app covers only from the current
+    /// hour would replace the complete rows stored earlier with a few hours of it.
     var backfillStartDate: Date {
         if let days = backfillDays {
-            return Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+            let start = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+            var utc = Calendar(identifier: .gregorian)
+            utc.timeZone = TimeZone(identifier: "UTC")!
+            return utc.startOfDay(for: start)
         }
         return Calendar.current.date(from: DateComponents(year: 2000, month: 1, day: 1))!
     }
