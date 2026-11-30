@@ -60,12 +60,25 @@ func sleepTestDB(t *testing.T) *storage.DB {
 		`DELETE FROM sleep_stages WHERE user_id = $1`,
 		`DELETE FROM category_samples WHERE user_id = $1`,
 		`DELETE FROM source_priority WHERE user_id = $1`,
+		`DELETE FROM oura_tokens WHERE user_id = $1`,
+		`DELETE FROM withings_tokens WHERE user_id = $1`,
 	} {
 		if _, err := db.Pool.Exec(ctx, stmt, sleepTestUser); err != nil {
 			t.Fatalf("clearing: %v", err)
 		}
 	}
 	return db
+}
+
+// connectOura stores an Oura token for the test user, which makes Oura a
+// direct sync provider for them.
+func connectOura(t *testing.T, db *storage.DB) {
+	t.Helper()
+	if _, err := db.Pool.Exec(context.Background(),
+		`INSERT INTO oura_tokens (user_id, client_id, client_secret, access_token) VALUES ($1, 'id', 'secret', 'token')`,
+		sleepTestUser); err != nil {
+		t.Fatalf("connecting Oura: %v", err)
+	}
 }
 
 // sleepCategoryPayload is one night's worth of the shape the FreeReps iOS app
@@ -108,6 +121,7 @@ func TestIngestSkipsSleepWhenAProviderSyncsIt(t *testing.T) {
 	ctx := context.Background()
 	p := NewProvider(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
+	connectOura(t, db)
 	if err := db.UpsertSourcePriority(ctx, sleepTestUser, "_default", []string{"Oura", "", "Withings"}); err != nil {
 		t.Fatalf("setting priority: %v", err)
 	}
@@ -177,5 +191,44 @@ func TestSleepCategoryRuleOutranksTheDefault(t *testing.T) {
 	}
 	if n := countSleepStages(t, db); n != 3 {
 		t.Errorf("wrote %d sleep stages, want 3 — the sleep rule names Apple Health", n)
+	}
+}
+
+// TestSleepDefaultPriorityDoesNotBlockIngest covers the global default
+// ["Withings", "Oura", ""]: a user with no rule of their own and no provider
+// connected resolved sleep to Withings, and this endpoint dropped every night.
+// Reported in https://github.com/meltforce/FreeReps/pull/8.
+func TestSleepDefaultPriorityDoesNotBlockIngest(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	p := NewProvider(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	db.SourcePriority = []string{"Withings", "Oura", ""}
+
+	if _, err := p.Ingest(ctx, sleepCategoryPayload(t), sleepTestUser); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	if n := countSleepStages(t, db); n != 3 {
+		t.Errorf("wrote %d sleep stages, want 3 — no provider is connected", n)
+	}
+}
+
+// TestSleepPriorityWithoutConnectionKeepsSleep pins that a rule naming Oura
+// first does not claim sleep while Oura is not connected: nothing else would
+// deliver the night.
+func TestSleepPriorityWithoutConnectionKeepsSleep(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	p := NewProvider(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if err := db.UpsertSourcePriority(ctx, sleepTestUser, "sleep", []string{"Oura", ""}); err != nil {
+		t.Fatalf("setting priority: %v", err)
+	}
+
+	if _, err := p.Ingest(ctx, sleepCategoryPayload(t), sleepTestUser); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	if n := countSleepStages(t, db); n != 3 {
+		t.Errorf("wrote %d sleep stages, want 3 — Oura is not connected", n)
 	}
 }

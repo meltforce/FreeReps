@@ -107,14 +107,33 @@ var sleepSyncSources = []string{"Oura", "Withings"}
 // the fact. The decision is made here instead, on the category priority the
 // user configured: when sleep belongs to a syncing provider, this endpoint
 // leaves sleep alone. Everything else in the payload is unaffected.
+//
+// The leading source claims sleep only while this user has a direct sync for
+// it. The priority falls back to the configured global default, which leads
+// with Withings; without that check a user with neither provider lost every
+// night this endpoint received.
 func (p *Provider) sleepClaimedBySync(ctx context.Context, userID int) (string, bool) {
 	priorities := p.db.ResolveSourcePriority(ctx, userID, "sleep")
 	if len(priorities) == 0 {
 		return "", false
 	}
+	lead := ""
 	for _, s := range sleepSyncSources {
 		if strings.EqualFold(priorities[0], s) {
-			return priorities[0], true
+			lead = s
+		}
+	}
+	if lead == "" {
+		return "", false
+	}
+	providers, err := p.db.DirectSyncProviders(ctx, userID)
+	if err != nil {
+		p.log.Warn("reading direct sync providers; keeping sleep", "user_id", userID, "error", err)
+		return "", false
+	}
+	for _, name := range providers {
+		if name == lead {
+			return lead, true
 		}
 	}
 	return "", false
