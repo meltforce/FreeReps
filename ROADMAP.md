@@ -30,4 +30,4 @@ full notes as of 2026-11-13 are frozen in `archive/ROADMAP-2026-11-13.md`.
 
 ## iOS app
 
-- Destroy the App Store review server (`review-server destroy freereps`, deployed 2026-11-27 for app 2.3.0) and delete setec `homelab/review-freereps-demo-password` — App 2.3.0 is approved
+- Destroy the App Store review server (`review-server destroy freereps`, deployed 2026-12-01 with server 2.3.2 for app 2.4.0) and delete setec `homelab/review-freereps-demo-password` — after App 2.4.0 is approved
