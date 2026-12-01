@@ -818,6 +818,10 @@ an identity, so a health check needs no credentials.
 | [`app/README.md`](app/README.md) | The iOS companion app. |
 | [`docs/mcp-server.md`](docs/mcp-server.md) | The MCP server in detail. |
 
+## Support
+
+FreeReps is free and stays free. If it is useful to you, you can support its development through [GitHub Sponsors](https://github.com/sponsors/meltforce) or [Buy Me a Coffee](https://buymeacoffee.com/meltforce).
+
 ## License
 
 [MIT](LICENSE)
