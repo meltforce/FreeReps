@@ -1,9 +1,9 @@
 # FreeReps iOS App
 
-> **Version 2.3 is available in the App Store.** It signs in to a server that
-> uses application login, and the sync dashboard shows how many records the
-> server holds per category. It needs iOS 27; Sign In and the record counts
-> need a FreeReps server 2.3.
+> **Version 2.4 is available in the App Store.** It syncs nutrition from food
+> loggers such as Yazio and running dynamics, and the server address takes a
+> port (`host:port`). It needs iOS 27 and a FreeReps server 2.3.1 or later;
+> daily nutrition totals need a server 2.4.
 
 [![Download on the App Store](https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg)](https://apps.apple.com/us/app/freereps/id6760661354)
 
