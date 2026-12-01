@@ -741,6 +741,8 @@ final class SyncService: ObservableObject {
                 // A disabled type keeps its anchor, so re-enabling it sends what was
                 // added in the meantime.
                 if !target.metrics.isEmpty, target.metrics.allSatisfy({ disabledMetrics.contains($0) }) { continue }
+                // An unrequested type keeps no anchor, so it is sent once access is granted.
+                if healthKit.isUnrequested(target.type) { continue }
                 syncState.currentOperation = "Syncing \(target.name)\u{2026}"
                 do {
                     let (spans, newAnchor) = try await healthKit.addedSampleSpans(
@@ -929,6 +931,7 @@ final class SyncService: ObservableObject {
         config: FreeRepsConfig
     ) async throws -> Int {
         let windowSize: TimeInterval = 90 * 24 * 60 * 60
+        let types = types.filter { desc in desc.hkType.map { !healthKit.isUnrequested($0) } ?? true }
         var cursor = syncState.backfillCursors[catID] ?? historicalStart
         var total = 0
         let totalWindows = Int(ceil(anchor.timeIntervalSince(historicalStart) / windowSize))

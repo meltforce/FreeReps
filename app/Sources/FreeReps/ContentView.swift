@@ -27,5 +27,6 @@ struct ContentView: View {
         }
         .tint(Color("Brand"))
         .environmentObject(syncViewModel)
+        .task { await HealthKitService.shared.requestTypesAddedByUpdate() }
     }
 }

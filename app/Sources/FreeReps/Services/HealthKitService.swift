@@ -169,6 +169,25 @@ final class HealthKitService {
         try await store.requestAuthorization(toShare: [], read: types)
     }
 
+    /// True when read access to `type` has never been requested. A query on such a
+    /// type fails with "Authorization not determined", which is what an update
+    /// that adds types produces until the app asks for them.
+    func isUnrequested(_ type: HKObjectType) -> Bool {
+        store.authorizationStatus(for: type) == .notDetermined
+    }
+
+    /// Asks for the read types an app update added; the sheet lists only those.
+    /// Before any type has been requested, Settings › Health Permissions asks.
+    func requestTypesAddedByUpdate() async {
+        let (requested, unrequested) = checkAllPermissionStatuses()
+        guard !requested.isEmpty, !unrequested.isEmpty else { return }
+        do {
+            try await requestPermissions(for: Set(unrequested))
+        } catch {
+            print("HealthKit authorization for added types failed: \(error.localizedDescription)")
+        }
+    }
+
     /// Check authorization status for all requested types.
     /// Returns two arrays: "processed" types and "not yet requested" types.
     ///
