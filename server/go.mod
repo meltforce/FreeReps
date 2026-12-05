@@ -10,8 +10,8 @@ require (
 	github.com/mark3labs/mcp-go v1.7.0
 	github.com/meltforce/meltkit v0.4.1
 	gopkg.in/yaml.v3 v3.0.1
-	modernc.org/sqlite v1.63.0
-	tailscale.com v1.106.1
+	modernc.org/sqlite v1.64.0
+	tailscale.com v1.106.2
 )
 
 require (
