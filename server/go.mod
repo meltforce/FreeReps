@@ -11,7 +11,7 @@ require (
 	github.com/meltforce/meltkit v0.4.1
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
-	tailscale.com v1.106.2
+	tailscale.com v1.106.3
 )
 
 require (
