@@ -312,7 +312,8 @@ The map is `exercise_name_map`, keyed by `(source, source_key)`, where
 `source_key` is the openGym id (`DECISIONS.md`, 2026-11-05, *openGym exercises
 are mapped by their id*). Seed in migration `000040`, for the 23 exercises in
 the operator's history plus `0572`, reviewed by hand on 2026-11-05 against the
-Hevy rows FreeReps holds for the same sessions:
+Hevy rows FreeReps holds for the same sessions; migration `000045` adds `0596`,
+`0841`, `1581`, `2130` and `2987` from Block 2026-11:
 
 | openGym id | openGym name | Hevy template | Hevy title |
 |---|---|---|---|
@@ -330,15 +331,20 @@ Hevy rows FreeReps holds for the same sessions:
 | `0472` | hanging leg raise | `F8356514` | Hanging Leg Raise |
 | `0572` | lever assisted chin-up | `D23C609B` | Chin Up (Assisted) — `bodyweight_assisted`, refused by the mapper until assisted exercises are decided |
 | `0586` | lever lying leg curl | `B8127AD1` | Lying Leg Curl (Machine) |
+| `0596` | lever seated fly | `78683336` | Chest Fly (Machine) |
 | `0602` | lever seated reverse fly | `D8281C62` | Rear Delt Reverse Fly (Machine) |
 | `0605` | lever standing calf raise | `E05C2C38` | Standing Calf Raise (Machine) |
 | `0652` | pull-up | `729237D1` | Pull Up (Weighted) |
 | `0739` | sled 45° leg press | `C7973E0E` | Leg Press (Machine) |
+| `0841` | weighted pull-up | `729237D1` | Pull Up (Weighted) |
 | `1326` | chin-up | `023943F1` | Chin Up (Weighted) — 26 of 29 chin-up sets in the history carry load; *Chin Up* (`29083183`) has the same muscle groups |
 | `1454` | lever seated shoulder press | `9237BAD1` | Seated Shoulder Press (Machine) — performed on a Smith machine; the Alpha map uses `B09A1304` for the same movement |
+| `1581` | bodyweight rear lunge | `C284D923` | Reverse Lunge |
 | `1755` | weighted tricep dips | `10347BAC` | Triceps Dip (Weighted) |
+| `2130` | weighted decline crunch | `B2398CD1` | Decline Crunch (Weighted) |
 | `2611` | lever horizontal one leg press | `0EB695C9` | Leg Press Horizontal (Machine) |
 | `2661` | cable seated row with v bar | `0393F233` | Seated Cable Row - V Grip (Cable) |
+| `2987` | weighted close grip chin-up on dip cage | `023943F1` | Chin Up (Weighted) |
 | `5035` | weighted hyperextension | `091737FA` | Back Extension (Weighted Hyperextension) |
 
 Anything not in the map counts in `unmapped_sets` until a row is added; that
