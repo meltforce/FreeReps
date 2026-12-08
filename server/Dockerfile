@@ -47,7 +47,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -ldflags "-X main.Version=${VERSION} -X main.BuildSHA=${BUILD_SHA}" -o freereps ./cmd/freereps
 
 # Stage 3: Runtime
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 COPY --from=backend /build/freereps .
