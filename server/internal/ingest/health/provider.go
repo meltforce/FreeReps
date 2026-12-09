@@ -87,11 +87,11 @@ func NewProvider(db *storage.DB, log *slog.Logger) *Provider {
 	return &Provider{db: db, log: log}
 }
 
-// sleepSyncSources are the providers that deliver sleep through a channel of
-// their own. Their nights reach this endpoint a second time because the
-// provider's app writes them into HealthKit and the FreeReps iOS app forwards
-// every category type it finds.
-var sleepSyncSources = []string{"Oura", "Withings"}
+// sleepSyncSources are the providers whose direct sync delivers sleep. Their
+// nights reach this endpoint a second time because the provider's app writes
+// them into HealthKit and the FreeReps iOS app forwards every category type it
+// finds. Withings is absent: its sync reads measurements only.
+var sleepSyncSources = []string{"Oura"}
 
 // sleepClaimedBySync reports the source that owns this user's sleep, if that
 // source runs its own sync.
@@ -108,35 +108,55 @@ var sleepSyncSources = []string{"Oura", "Withings"}
 // user configured: when sleep belongs to a syncing provider, this endpoint
 // leaves sleep alone. Everything else in the payload is unaffected.
 //
-// The leading source claims sleep only while this user has a direct sync for
-// it. The priority falls back to the configured global default, which leads
-// with Withings; without that check a user with neither provider lost every
-// night this endpoint received.
+// A priority entry naming a provider that delivers no sleep to this user is
+// passed over: Withings always, Oura while it is not connected. The priority
+// falls back to the configured global default, which leads with Withings.
+// Without this a user with neither provider lost every night this endpoint
+// received, and so did a user who connected Withings for a scale
+// (https://github.com/meltforce/FreeReps/issues/14).
 func (p *Provider) sleepClaimedBySync(ctx context.Context, userID int) (string, bool) {
 	priorities := p.db.ResolveSourcePriority(ctx, userID, "sleep")
-	if len(priorities) == 0 {
-		return "", false
-	}
-	lead := ""
-	for _, s := range sleepSyncSources {
-		if strings.EqualFold(priorities[0], s) {
-			lead = s
+	var connected map[string]bool
+	for _, name := range priorities {
+		if !isSyncProvider(name) {
+			return "", false
 		}
-	}
-	if lead == "" {
-		return "", false
-	}
-	providers, err := p.db.DirectSyncProviders(ctx, userID)
-	if err != nil {
-		p.log.Warn("reading direct sync providers; keeping sleep", "user_id", userID, "error", err)
-		return "", false
-	}
-	for _, name := range providers {
-		if name == lead {
-			return lead, true
+		syncsSleep := false
+		for _, s := range sleepSyncSources {
+			if strings.EqualFold(name, s) {
+				name, syncsSleep = s, true
+			}
+		}
+		if !syncsSleep {
+			continue
+		}
+		if connected == nil {
+			providers, err := p.db.DirectSyncProviders(ctx, userID)
+			if err != nil {
+				p.log.Warn("reading direct sync providers; keeping sleep", "user_id", userID, "error", err)
+				return "", false
+			}
+			connected = make(map[string]bool, len(providers))
+			for _, provider := range providers {
+				connected[provider] = true
+			}
+		}
+		if connected[name] {
+			return name, true
 		}
 	}
 	return "", false
+}
+
+// isSyncProvider reports whether a source name belongs to a provider FreeReps
+// syncs directly.
+func isSyncProvider(name string) bool {
+	for _, provider := range knownBundles {
+		if strings.EqualFold(name, provider) {
+			return true
+		}
+	}
+	return false
 }
 
 // Ingest processes a health data JSON payload and stores accepted data.
@@ -499,6 +519,7 @@ func (p *Provider) processSleep(ctx context.Context, m models.HealthMetric, user
 				return err
 			}
 			result.SleepStagesInserted += inserted
+			result.NoteSleepStages(stageRow.StartTime, stageRow.EndTime)
 		}
 	}
 	return nil
@@ -998,6 +1019,9 @@ func (p *Provider) processCategorySamples(ctx context.Context, samples []models.
 			return fmt.Errorf("inserting sleep stages from category samples: %w", err)
 		}
 		result.SleepStagesInserted += inserted
+		for _, s := range sleepStages {
+			result.NoteSleepStages(s.StartTime, s.EndTime)
+		}
 	}
 
 	p.advanceCheckpoint(ctx, userID, DomainCategorySamples, newest)

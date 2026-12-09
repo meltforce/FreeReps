@@ -158,7 +158,7 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if result.SleepStagesInserted > 0 {
-		if err := s.db.BackfillSleepSessions(r.Context(), s.log); err != nil {
+		if err := s.db.BackfillSleepSessionsBetween(r.Context(), s.log, uid, result.SleepStagesFrom, result.SleepStagesTo); err != nil {
 			s.log.Warn("sleep session backfill after REST ingest failed", "error", err)
 		}
 	}

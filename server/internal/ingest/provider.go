@@ -1,5 +1,7 @@
 package ingest
 
+import "time"
+
 // Result holds the outcome of an ingest operation.
 type Result struct {
 	MetricsReceived int      `json:"metrics_received"`
@@ -13,6 +15,10 @@ type Result struct {
 
 	SleepSessionsInserted int `json:"sleep_sessions_inserted,omitempty"`
 	SleepStagesInserted   int64 `json:"sleep_stages_inserted,omitempty"`
+	// SleepStagesFrom and SleepStagesTo bound the stages this request carried,
+	// which is the part of the sleep sessions that has to be derived again.
+	SleepStagesFrom time.Time `json:"-"`
+	SleepStagesTo   time.Time `json:"-"`
 
 	WorkoutsReceived int   `json:"workouts_received,omitempty"`
 	WorkoutsInserted int   `json:"workouts_inserted,omitempty"`
@@ -36,4 +42,14 @@ type Result struct {
 	SourceCopiesDropped int `json:"source_copies_dropped,omitempty"`
 
 	Message string `json:"message,omitempty"`
+}
+
+// NoteSleepStages widens the bounds of the sleep stages this request carried.
+func (r *Result) NoteSleepStages(start, end time.Time) {
+	if r.SleepStagesFrom.IsZero() || start.Before(r.SleepStagesFrom) {
+		r.SleepStagesFrom = start
+	}
+	if end.After(r.SleepStagesTo) {
+		r.SleepStagesTo = end
+	}
 }

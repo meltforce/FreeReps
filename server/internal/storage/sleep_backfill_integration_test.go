@@ -110,3 +110,32 @@ func TestBackfillLeavesDeliveredSessionAlone(t *testing.T) {
 		t.Fatalf("total = %.2f, derived = %v, want 6.9 and false", total, derived)
 	}
 }
+
+// The rebuild after an ingest request reads only the stages around the ones
+// that request carried. It has to write the same session as the full rebuild
+// for the night they belong to, and leave a night outside that range alone.
+func TestBoundedBackfillWritesTheChangedNightOnly(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	insertNight(t, db, watchNight(1))
+	insertNight(t, db, watchNight(20))
+
+	last := watchNight(1)[len(watchNight(1))-1]
+	if err := db.BackfillSleepSessionsBetween(ctx, log, sleepTestUser, last.StartTime, last.EndTime); err != nil {
+		t.Fatal(err)
+	}
+	if total, derived := storedSleep(t, db); !near(total, 7.5) || !derived {
+		t.Fatalf("changed night: total = %.2f, derived = %v, want 7.5 and true", total, derived)
+	}
+
+	var sessions int
+	if err := db.Pool.QueryRow(ctx,
+		`SELECT count(*) FROM sleep_sessions WHERE user_id = $1`, sleepTestUser).Scan(&sessions); err != nil {
+		t.Fatal(err)
+	}
+	if sessions != 1 {
+		t.Fatalf("%d sessions written, want 1 — the night of the 20th is outside the range", sessions)
+	}
+}

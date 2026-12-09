@@ -140,8 +140,8 @@ func (db *DB) SleepStageUserIDs(ctx context.Context) ([]int, error) {
 	return ids, rows.Err()
 }
 
-// BackfillSleepSessions derives sleep sessions from the stored sleep stages.
-// Called at server startup and after each ingest that stored stages.
+// BackfillSleepSessions derives every user's sleep sessions from the stored
+// sleep stages. Called at server startup and after a Health Auto Export import.
 //
 // A derived session is recomputed on every call and rewritten when its figures
 // changed: the iOS app delivers a night across several requests, and a session
@@ -159,7 +159,7 @@ func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error
 
 	var totalWritten int
 	for _, userID := range userIDs {
-		written, err := db.backfillUserSleepSessions(ctx, log, userID)
+		written, err := db.backfillUserSleepSessions(ctx, log, userID, nil)
 		if err != nil {
 			return fmt.Errorf("backfilling user %d: %w", userID, err)
 		}
@@ -170,11 +170,34 @@ func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error
 	return nil
 }
 
-func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, userID int) (int, error) {
-	stages, err := db.QuerySleepStages(ctx,
-		time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC),
-		time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
-		userID)
+// sleepRebuildMargin is how far around newly stored stages the stages are read
+// to derive the sessions those stages belong to. A session holds every sleep
+// period ending on its date, and a period reaches across nightGap-sized gaps,
+// so reading only the new stages' own days would cut a night in two.
+const sleepRebuildMargin = 72 * time.Hour
+
+// BackfillSleepSessionsBetween derives one user's sessions for the nights that
+// stages between from and to belong to. Called after each ingest request that
+// stored stages.
+//
+// The iOS app sends a backlog in requests of 50 samples. Deriving every night
+// of every user after each of them took 6 to 9 seconds per request on a
+// history of a few years, against 0.1 to 0.5 seconds for the ingest itself.
+func (db *DB) BackfillSleepSessionsBetween(ctx context.Context, log *slog.Logger, userID int, from, to time.Time) error {
+	_, err := db.backfillUserSleepSessions(ctx, log, userID, &timeSpan{from, to})
+	return err
+}
+
+// backfillUserSleepSessions writes the derived sessions of one user, limited
+// to the nights around changed when it is set.
+func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, userID int, changed *timeSpan) (int, error) {
+	readFrom := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	readTo := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	if changed != nil {
+		readFrom = changed.start.Add(-sleepRebuildMargin)
+		readTo = changed.end.Add(sleepRebuildMargin)
+	}
+	stages, err := db.QuerySleepStages(ctx, readFrom, readTo, userID)
 	if err != nil {
 		return 0, fmt.Errorf("querying stages: %w", err)
 	}
@@ -183,9 +206,13 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 
 	var written int
 	for _, session := range sessions {
+		// Nights at the edge of the range that was read may be incomplete;
+		// only those two days inside it are written.
+		if changed != nil && (session.Date.Before(readFrom.Add(48*time.Hour)) || session.Date.After(readTo.Add(-48*time.Hour))) {
+			continue
+		}
 		// The IS DISTINCT FROM guard keeps an unchanged night from being
-		// rewritten: this runs after every ingest request that stored stages,
-		// over every night the user has.
+		// rewritten.
 		tag, err := db.Pool.Exec(ctx,
 			`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end, derived)
 			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true)

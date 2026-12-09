@@ -232,3 +232,53 @@ func TestSleepPriorityWithoutConnectionKeepsSleep(t *testing.T) {
 		t.Errorf("wrote %d sleep stages, want 3 — Oura is not connected", n)
 	}
 }
+
+// connectWithings stores a Withings token for the test user.
+func connectWithings(t *testing.T, db *storage.DB) {
+	t.Helper()
+	if _, err := db.Pool.Exec(context.Background(),
+		`INSERT INTO withings_tokens (user_id, client_id, client_secret, access_token) VALUES ($1, 'id', 'secret', 'token')`,
+		sleepTestUser); err != nil {
+		t.Fatalf("connecting Withings: %v", err)
+	}
+}
+
+// TestWithingsConnectionDoesNotClaimSleep covers the default priority
+// ["Withings", "Oura", ""] for a user who connected Withings for a scale: the
+// Withings sync reads no sleep, and this endpoint dropped every night.
+// Reported in https://github.com/meltforce/FreeReps/issues/14.
+func TestWithingsConnectionDoesNotClaimSleep(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	p := NewProvider(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	db.SourcePriority = []string{"Withings", "Oura", ""}
+	connectWithings(t, db)
+
+	if _, err := p.Ingest(ctx, sleepCategoryPayload(t), sleepTestUser); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	if n := countSleepStages(t, db); n != 3 {
+		t.Errorf("wrote %d sleep stages, want 3 — nothing else delivers this night", n)
+	}
+}
+
+// TestOuraClaimsSleepBehindWithings pins the other half of the default
+// priority: with Oura connected, the Withings entry ahead of it must not let
+// the HealthKit copy of an Oura night through.
+func TestOuraClaimsSleepBehindWithings(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	p := NewProvider(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	db.SourcePriority = []string{"Withings", "Oura", ""}
+	connectWithings(t, db)
+	connectOura(t, db)
+
+	if _, err := p.Ingest(ctx, sleepCategoryPayload(t), sleepTestUser); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	if n := countSleepStages(t, db); n != 0 {
+		t.Errorf("wrote %d sleep stages, want 0 — the Oura sync already delivers this night", n)
+	}
+}
