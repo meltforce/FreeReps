@@ -457,7 +457,7 @@ final class SyncService: ObservableObject {
                     throw timeout
                 } catch {
                     syncState.updateCategory(catID, status: .failed(error.localizedDescription))
-                    failedCategories.append(cat.rawValue)
+                    failedCategories.append("\(cat.rawValue) (\(error.localizedDescription))")
                     print("Category \(cat.rawValue) failed: \(error.localizedDescription)")
                 }
             }
@@ -503,7 +503,7 @@ final class SyncService: ObservableObject {
                     throw timeout
                 } catch {
                     syncState.updateCategory(catID, status: .failed(error.localizedDescription))
-                    failedCategories.append(displayName)
+                    failedCategories.append("\(displayName) (\(error.localizedDescription))")
                     print("Category \(displayName) failed: \(error.localizedDescription)")
                 }
             }
@@ -1104,20 +1104,8 @@ final class SyncService: ObservableObject {
                     } catch { continue }
                     guard !locations.isEmpty else { continue }
 
-                    let routePoints = locations.map { loc in
-                        FreeRepsRoutePoint(
-                            latitude: loc.coordinate.latitude,
-                            longitude: loc.coordinate.longitude,
-                            altitude: loc.altitude,
-                            course: loc.course,
-                            courseAccuracy: loc.courseAccuracy,
-                            horizontalAccuracy: loc.horizontalAccuracy,
-                            verticalAccuracy: loc.verticalAccuracy,
-                            timestamp: haeDate(loc.timestamp),
-                            speed: loc.speed,
-                            speedAccuracy: loc.speedAccuracy
-                        )
-                    }
+                    let routePoints = locations.compactMap { Self.routePoint($0) }
+                    guard !routePoints.isEmpty else { continue }
                     // Send workout with route data — FreeReps uses ON CONFLICT DO NOTHING for the workout itself
                     let hbWorkout = FreeRepsWorkout(
                         id: workout.uuid.uuidString,
@@ -1128,12 +1116,42 @@ final class SyncService: ObservableObject {
                         route: routePoints
                     )
                     let payload = FreeRepsPayload(data: FreeRepsData(workouts: [hbWorkout]))
-                    _ = try await ingest(payload)
+                    do {
+                        _ = try await ingest(payload)
+                    } catch let error as EncodingError {
+                        // The request was never sent, so a retry fails the same way and
+                        // the backfill would stop at this workout on every sync.
+                        print("Skipped route of workout \(workout.uuid.uuidString) from \(haeDate(workout.startDate)): \(error)")
+                        continue
+                    }
                     total += 1
                 }
             }
         }
         return total
+    }
+
+    /// A route point as sent to the server, nil when the coordinate is not finite.
+    ///
+    /// JSONEncoder throws on NaN and infinity, which fails a route's request
+    /// before it is sent. The other fields fall back to the
+    /// value Core Location itself uses for "invalid": a negative accuracy, course
+    /// or speed, and altitude 0 under a negative vertical accuracy.
+    nonisolated private static func routePoint(_ loc: CLLocation) -> FreeRepsRoutePoint? {
+        guard loc.coordinate.latitude.isFinite, loc.coordinate.longitude.isFinite else { return nil }
+        func valid(_ v: Double) -> Double { v.isFinite ? v : -1 }
+        return FreeRepsRoutePoint(
+            latitude: loc.coordinate.latitude,
+            longitude: loc.coordinate.longitude,
+            altitude: loc.altitude.isFinite ? loc.altitude : 0,
+            course: valid(loc.course),
+            courseAccuracy: valid(loc.courseAccuracy),
+            horizontalAccuracy: valid(loc.horizontalAccuracy),
+            verticalAccuracy: loc.altitude.isFinite ? valid(loc.verticalAccuracy) : -1,
+            timestamp: haeDate(loc.timestamp),
+            speed: valid(loc.speed),
+            speedAccuracy: valid(loc.speedAccuracy)
+        )
     }
 
     // MARK: - Quantity sync
