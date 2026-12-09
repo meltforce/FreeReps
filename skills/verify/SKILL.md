@@ -20,7 +20,7 @@ the directory the build fails with an embed error that names the directive
 rather than the missing directory.
 
 `go test ./...` skips the integration tests. Those need a running TimescaleDB and
-run with `go test -tags integration ./...` — run them when the change touches
+run with `go test -p 1 -tags integration ./...` — run them when the change touches
 `server/internal/storage/` or a migration, because the unit tests do not execute
 a single SQL statement against a real server. The aggregation tests in
 `server/internal/storage/aggregation_integration_test.go` are the reason that
@@ -43,6 +43,10 @@ FREEREPS_TEST_DSN="postgres://freereps:scratch@localhost:55432/freereps_scratch?
 The harness refuses to run against a database named `freereps` and removes only
 its own user's rows, so a scratch database shared with other tests keeps its
 contents.
+
+`-p 1` is required for `./...`: the packages share the scratch database, and
+`TRUNCATE workout_sets` in `internal/ingest/alpha` empties the table under the
+`opengym` test when both run at once.
 
 ## 2. golangci-lint
 

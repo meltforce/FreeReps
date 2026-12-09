@@ -40,8 +40,12 @@ docker run -d --name freereps-scratch \
   timescale/timescaledb:latest-pg16
 
 FREEREPS_TEST_DSN='postgres://freereps:scratch@localhost:55432/freereps_scratch?sslmode=disable' \
-  go test -tags integration ./...
+  go test -p 1 -tags integration ./...
 ```
+
+`-p 1` runs one package at a time. The packages share the scratch database, and
+`TRUNCATE workout_sets` in `internal/ingest/alpha` empties the table under the
+`opengym` test when both run at once.
 
 Where Docker is unavailable, the same container runs on the homelab host behind
 a tunnel (smokey since 2026-11-04, which the other in-house apps share — remove
