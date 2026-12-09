@@ -81,9 +81,14 @@ CREATE TABLE sleep_sessions (
     sleep_end       TIMESTAMPTZ,
     in_bed_start    TIMESTAMPTZ,
     in_bed_end      TIMESTAMPTZ,
+    derived         BOOLEAN     NOT NULL DEFAULT false,
     UNIQUE (user_id, date)
 );
 ```
+
+`derived` is true for a session computed from `sleep_stages`
+(`BackfillSleepSessions`) and false for one a source delivered as a whole. Only
+derived sessions are recomputed when stages arrive later.
 
 ### `sleep_stages` (Hypertable)
 

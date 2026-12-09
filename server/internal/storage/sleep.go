@@ -4,14 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/claude/freereps/internal/models"
 )
 
-// InsertSleepSession upserts a sleep session (one per date per user).
+// InsertSleepSession upserts a sleep session a source delivered as a whole (one
+// per date per user). It replaces a session derived from stages and clears the
+// derived mark, so BackfillSleepSessions leaves the row alone from then on.
 func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow) error {
 	_, err := db.Pool.Exec(ctx,
 		`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end)
@@ -26,7 +27,8 @@ func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow
 		   sleep_start = EXCLUDED.sleep_start,
 		   sleep_end = EXCLUDED.sleep_end,
 		   in_bed_start = EXCLUDED.in_bed_start,
-		   in_bed_end = EXCLUDED.in_bed_end`,
+		   in_bed_end = EXCLUDED.in_bed_end,
+		   derived = false`,
 		row.UserID, row.Date, row.TotalSleep, row.Asleep, row.Core, row.Deep, row.REM,
 		row.InBed, row.SleepStart, row.SleepEnd, row.InBedStart, row.InBedEnd)
 	if err != nil {
@@ -138,9 +140,14 @@ func (db *DB) SleepStageUserIDs(ctx context.Context) ([]int, error) {
 	return ids, rows.Err()
 }
 
-// BackfillSleepSessions synthesizes sleep sessions from existing sleep stages
-// that don't yet have corresponding sessions. Called at server startup and
-// after each HAE TCP import. Idempotent (ON CONFLICT DO NOTHING).
+// BackfillSleepSessions derives sleep sessions from the stored sleep stages.
+// Called at server startup and after each ingest that stored stages.
+//
+// A derived session is recomputed on every call and rewritten when its figures
+// changed: the iOS app delivers a night across several requests, and a session
+// written after the first of them would otherwise keep that part of the night
+// for good. A session a source delivered as a whole (Oura, Health Auto Export
+// aggregated) is never overwritten.
 func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error {
 	userIDs, err := db.SleepStageUserIDs(ctx)
 	if err != nil {
@@ -150,16 +157,16 @@ func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error
 		return nil
 	}
 
-	var totalCreated int
+	var totalWritten int
 	for _, userID := range userIDs {
-		created, err := db.backfillUserSleepSessions(ctx, log, userID)
+		written, err := db.backfillUserSleepSessions(ctx, log, userID)
 		if err != nil {
 			return fmt.Errorf("backfilling user %d: %w", userID, err)
 		}
-		totalCreated += created
+		totalWritten += written
 	}
 
-	log.Info("sleep session backfill complete", "users", len(userIDs), "sessions_created", totalCreated)
+	log.Info("sleep session backfill complete", "users", len(userIDs), "sessions_written", totalWritten)
 	return nil
 }
 
@@ -171,95 +178,50 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 	if err != nil {
 		return 0, fmt.Errorf("querying stages: %w", err)
 	}
-	if len(stages) == 0 {
-		return 0, nil
-	}
 
-	sort.Slice(stages, func(i, j int) bool {
-		return stages[i].StartTime.Before(stages[j].StartTime)
-	})
+	sessions := buildSleepSessions(stages, userID, db.ResolveSourcePriority(ctx, userID, "sleep"))
 
-	// Group into nights (gap > 12h = new night)
-	var nights [][]models.SleepStageRow
-	var currentNight []models.SleepStageRow
-
-	for _, stage := range stages {
-		if len(currentNight) == 0 {
-			currentNight = append(currentNight, stage)
-			continue
-		}
-		lastEnd := currentNight[len(currentNight)-1].EndTime
-		if stage.StartTime.Sub(lastEnd) > 12*time.Hour {
-			nights = append(nights, currentNight)
-			currentNight = []models.SleepStageRow{stage}
-		} else {
-			currentNight = append(currentNight, stage)
-		}
-	}
-	if len(currentNight) > 0 {
-		nights = append(nights, currentNight)
-	}
-
-	var created int
-	for _, night := range nights {
-		sleepStart := night[0].StartTime
-		sleepEnd := night[len(night)-1].EndTime
-
-		var deep, core, rem, awake, inBedDur float64
-		for _, s := range night {
-			switch s.Stage {
-			case "Deep":
-				deep += s.DurationHr
-			case "Core":
-				core += s.DurationHr
-			case "REM":
-				rem += s.DurationHr
-			case "Awake":
-				awake += s.DurationHr
-			case "In Bed":
-				inBedDur += s.DurationHr
-			}
-		}
-
-		totalSleep := deep + core + rem
-		inBed := sleepEnd.Sub(sleepStart).Hours()
-		date := sleepEnd.Truncate(24 * time.Hour)
-
-		session := models.SleepSessionRow{
-			UserID:     userID,
-			Date:       date,
-			TotalSleep: totalSleep,
-			Asleep:     totalSleep,
-			Core:       core,
-			Deep:       deep,
-			REM:        rem,
-			InBed:      inBed,
-			SleepStart: sleepStart,
-			SleepEnd:   sleepEnd,
-			InBedStart: sleepStart,
-			InBedEnd:   sleepEnd,
-		}
-
-		// Use DO NOTHING: backfill is a fallback — don't overwrite sessions
-		// from direct sources (Oura, HAE) which have more accurate data.
+	var written int
+	for _, session := range sessions {
+		// The IS DISTINCT FROM guard keeps an unchanged night from being
+		// rewritten: this runs after every ingest request that stored stages,
+		// over every night the user has.
 		tag, err := db.Pool.Exec(ctx,
-			`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-			 ON CONFLICT (user_id, date) DO NOTHING`,
+			`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end, derived)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true)
+			 ON CONFLICT (user_id, date) DO UPDATE SET
+			   total_sleep = EXCLUDED.total_sleep,
+			   asleep = EXCLUDED.asleep,
+			   core = EXCLUDED.core,
+			   deep = EXCLUDED.deep,
+			   rem = EXCLUDED.rem,
+			   in_bed = EXCLUDED.in_bed,
+			   sleep_start = EXCLUDED.sleep_start,
+			   sleep_end = EXCLUDED.sleep_end,
+			   in_bed_start = EXCLUDED.in_bed_start,
+			   in_bed_end = EXCLUDED.in_bed_end
+			 WHERE sleep_sessions.derived
+			   AND (sleep_sessions.total_sleep, sleep_sessions.asleep, sleep_sessions.core, sleep_sessions.deep,
+			        sleep_sessions.rem, sleep_sessions.in_bed, sleep_sessions.sleep_start, sleep_sessions.sleep_end,
+			        sleep_sessions.in_bed_start, sleep_sessions.in_bed_end)
+			       IS DISTINCT FROM
+			       (EXCLUDED.total_sleep, EXCLUDED.asleep, EXCLUDED.core, EXCLUDED.deep,
+			        EXCLUDED.rem, EXCLUDED.in_bed, EXCLUDED.sleep_start, EXCLUDED.sleep_end,
+			        EXCLUDED.in_bed_start, EXCLUDED.in_bed_end)`,
 			session.UserID, session.Date, session.TotalSleep, session.Asleep,
 			session.Core, session.Deep, session.REM, session.InBed,
 			session.SleepStart, session.SleepEnd, session.InBedStart, session.InBedEnd)
 		if err != nil {
-			return created, fmt.Errorf("inserting backfill session: %w", err)
+			return written, fmt.Errorf("writing derived session: %w", err)
 		}
 		if tag.RowsAffected() == 0 {
-			continue // session already exists from a direct source
+			continue // unchanged, or delivered as a whole by a source
 		}
-		created++
+		written++
 
-		qty := totalSleep
+		qty := session.TotalSleep
 		sleepMetric := models.HealthMetricRow{
-			Time:       date.Add(12 * time.Hour), // noon UTC for stable dedup
+			Time:       session.Date.Add(12 * time.Hour), // noon UTC for stable dedup
 			UserID:     userID,
 			MetricName: "sleep_analysis",
 			Source:     "FreeReps Backfill",
@@ -267,12 +229,12 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 			Qty:        &qty,
 		}
 		if _, err := db.InsertHealthMetrics(ctx, []models.HealthMetricRow{sleepMetric}); err != nil {
-			return created, fmt.Errorf("inserting backfill sleep_analysis metric: %w", err)
+			return written, fmt.Errorf("inserting backfill sleep_analysis metric: %w", err)
 		}
 	}
 
-	if created > 0 {
-		log.Info("backfilled sleep sessions for user", "user_id", userID, "sessions", created)
+	if written > 0 {
+		log.Info("derived sleep sessions for user", "user_id", userID, "sessions", written)
 	}
-	return created, nil
+	return written, nil
 }

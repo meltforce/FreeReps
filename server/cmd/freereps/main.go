@@ -105,7 +105,8 @@ func main() {
 		}
 	}
 
-	// Backfill sleep sessions from stages (idempotent — ON CONFLICT DO NOTHING).
+	// Derive sleep sessions from stages. Every derived session is recomputed,
+	// so a restart also applies a changed derivation to the stored nights.
 	//
 	// After the seed, not before it: the seed writes sleep stages, and a
 	// backfill that ran first leaves a fresh demo database without the
