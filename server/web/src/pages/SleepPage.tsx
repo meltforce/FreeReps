@@ -23,25 +23,45 @@ type Range = (typeof RANGES)[number];
 
 const RANGE_DAYS: Record<Range, number> = { "7d": 7, "30d": 30, "90d": 90 };
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isoDay(d: Date): string {
+  return d.toISOString().split("T")[0];
+}
+
+function shiftDay(iso: string, days: number): string {
+  return isoDay(new Date(Date.parse(iso) + days * 86400000));
+}
+
 export default function SleepPage() {
   const isDesktop = useIsDesktop();
   const [params, setParams] = useSearchParams();
   const range = (params.get("range") as Range) ?? "30d";
 
-  const days = RANGE_DAYS[range];
-  const end = new Date();
-  const start = new Date(end.getTime() - days * 86400000);
-  const endISO = end.toISOString().split("T")[0];
-  const startISO = start.toISOString().split("T")[0];
+  // ?date= is the last day of the window; the night shown is the newest one
+  // in it. Without it the window ends today.
+  const todayISO = isoDay(new Date());
+  const dateParam = params.get("date") ?? "";
+  const pinned = ISO_DATE.test(dateParam) && dateParam < todayISO;
+  const endISO = pinned ? dateParam : todayISO;
+  const startISO = shiftDay(endISO, -RANGE_DAYS[range]);
 
+  // Read a day past the window: a session dated by the evening it starts on
+  // (Oura, Health Auto Export) has its stages on the following day.
   const query = useQuery({
     queryKey: ["sleep", startISO, endISO],
-    queryFn: () => fetchSleep(startISO, endISO),
+    queryFn: () => fetchSleep(startISO, shiftDay(endISO, 1)),
   });
   const state = queryState(query);
   const message = queryMessage(state, query.error);
 
-  const sessions = query.data?.sessions ?? [];
+  const sessions = useMemo(
+    () =>
+      (query.data?.sessions ?? []).filter(
+        (s) => s.Date.slice(0, 10) <= endISO,
+      ),
+    [query.data, endISO],
+  );
   const stages = query.data?.stages ?? [];
 
   // The API returns newest first; the last night is the summary's subject.
@@ -60,6 +80,28 @@ export default function SleepPage() {
     setParams(p, { replace: true });
   };
 
+  const setDate = (next: string) => {
+    const p = new URLSearchParams(params);
+    if (ISO_DATE.test(next) && next < todayISO) p.set("date", next);
+    else p.delete("date");
+    setParams(p, { replace: true });
+  };
+
+  // Older steps from the night shown, so a gap without sessions is crossed
+  // in one step; newer steps by day, because the nights after the window are
+  // not loaded.
+  const olderISO = shiftDay(last ? last.Date.slice(0, 10) : endISO, -1);
+
+  const nightNav = (
+    <NightNav
+      value={endISO}
+      max={todayISO}
+      onOlder={() => setDate(olderISO)}
+      onNewer={pinned ? () => setDate(shiftDay(endISO, 1)) : undefined}
+      onPick={setDate}
+    />
+  );
+
   const averageHours =
     sessions.length > 0
       ? sessions.reduce((a, s) => a + s.TotalSleep, 0) / sessions.length
@@ -72,7 +114,7 @@ export default function SleepPage() {
       <PageHeader
         kicker={
           last
-            ? `Last night — ${new Date(last.Date).toLocaleDateString("en-GB", {
+            ? `${pinned ? "Night of" : "Last night —"} ${new Date(last.Date).toLocaleDateString("en-GB", {
                 weekday: "long",
                 day: "numeric",
                 month: "long",
@@ -81,14 +123,22 @@ export default function SleepPage() {
         }
         title="Sleep"
         actions={
-          <RangeControl
-            options={RANGES}
-            value={range}
-            onChange={setRange}
-            name="sleep-range"
-          />
+          <>
+            {isDesktop ? nightNav : null}
+            <RangeControl
+              options={RANGES}
+              value={range}
+              onChange={setRange}
+              name="sleep-range"
+            />
+          </>
         }
       />
+      {isDesktop ? null : (
+        <div className="page-x" style={{ paddingBottom: 14 }}>
+          {nightNav}
+        </div>
+      )}
 
       {message ? (
         <p
@@ -130,6 +180,52 @@ export default function SleepPage() {
         />
       )}
     </>
+  );
+}
+
+function NightNav({
+  value,
+  max,
+  onOlder,
+  onNewer,
+  onPick,
+}: {
+  value: string;
+  max: string;
+  onOlder: () => void;
+  /** Absent while the window ends today. */
+  onNewer?: () => void;
+  onPick: (iso: string) => void;
+}) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <button
+        type="button"
+        className="btn btn-secondary"
+        aria-label="Older night"
+        onClick={onOlder}
+      >
+        ←
+      </button>
+      <input
+        className="input num"
+        style={{ width: 150 }}
+        type="date"
+        aria-label="Show the night up to this date"
+        value={value}
+        max={max}
+        onChange={(e) => onPick(e.target.value)}
+      />
+      <button
+        type="button"
+        className="btn btn-secondary"
+        aria-label="Newer night"
+        disabled={!onNewer}
+        onClick={onNewer}
+      >
+        →
+      </button>
+    </span>
   );
 }
 
