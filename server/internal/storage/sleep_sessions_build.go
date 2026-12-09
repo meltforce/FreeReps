@@ -44,9 +44,11 @@ func unionHours(spans []timeSpan) float64 {
 	return total.Hours()
 }
 
-// sourceSleep collects the sleep samples one source reported for a night.
+// sourceSleep collects the samples one source reported for a night: the sleep
+// by stage, and all of its samples, "In Bed" and "Awake" included, in every.
 type sourceSleep struct {
 	core, deep, rem, asleep []timeSpan
+	every                   []timeSpan
 }
 
 func (s *sourceSleep) all() []timeSpan {
@@ -67,13 +69,17 @@ func (s *sourceSleep) all() []timeSpan {
 // priority that reported sleep; among sources of equal rank, the one with the
 // most sleep time.
 //
-// Time in bed is the time covered by any sample of any source, so it cannot be
-// smaller than the sleep time and holds no gap between two sleep periods.
+// Time in bed is the time covered by any sample of that same source, so it
+// cannot be smaller than the sleep time and holds no gap between two sleep
+// periods. Taken across all sources it followed whichever app reported the
+// longest "In Bed" block: AutoSleep's ran hours past the last Apple Watch
+// stage and was set against the watch's sleep time
+// (https://github.com/meltforce/FreeReps/issues/14).
 //
 // "Asleep" is sleep without a stage (AutoSleep, and Apple Watch before
 // watchOS 9). It counts towards total sleep and towards none of the stages.
 //
-// The date is the UTC date the night ends on. Several sleep periods ending on
+// The date is the UTC date that source's night ends on. Several sleep periods ending on
 // the same date (a night and a nap) form one session: the durations add up,
 // the start and end are those of the period with the most sleep.
 func buildSleepSessions(stages []models.SleepStageRow, userID int, priority []string) []models.SleepSessionRow {
@@ -139,25 +145,16 @@ func buildSleepSessions(stages []models.SleepStageRow, userID int, priority []st
 // when no source recorded sleep in it, as for a night that only holds an
 // "In Bed" sample from the iPhone's sleep schedule.
 func summarizeNight(night []models.SleepStageRow, userID int, priority []string) (models.SleepSessionRow, bool) {
-	everything := make([]timeSpan, 0, len(night))
 	bySource := map[string]*sourceSleep{}
-	inBedStart, inBedEnd := night[0].StartTime, night[0].EndTime
 
 	for _, s := range night {
 		span := timeSpan{s.StartTime, s.EndTime}
-		everything = append(everything, span)
-		if s.StartTime.Before(inBedStart) {
-			inBedStart = s.StartTime
-		}
-		if s.EndTime.After(inBedEnd) {
-			inBedEnd = s.EndTime
-		}
-
 		src := bySource[s.Source]
 		if src == nil {
 			src = &sourceSleep{}
 			bySource[s.Source] = src
 		}
+		src.every = append(src.every, span)
 		switch s.Stage {
 		case models.SleepStageCore:
 			src.core = append(src.core, span)
@@ -198,16 +195,8 @@ func summarizeNight(night []models.SleepStageRow, userID int, priority []string)
 		return models.SleepSessionRow{}, false
 	}
 
-	asleepSpans := chosen.all()
-	sleepStart, sleepEnd := asleepSpans[0].start, asleepSpans[0].end
-	for _, sp := range asleepSpans {
-		if sp.start.Before(sleepStart) {
-			sleepStart = sp.start
-		}
-		if sp.end.After(sleepEnd) {
-			sleepEnd = sp.end
-		}
-	}
+	sleepStart, sleepEnd := bounds(chosen.all())
+	inBedStart, inBedEnd := bounds(chosen.every)
 
 	return models.SleepSessionRow{
 		UserID:     userID,
@@ -217,10 +206,25 @@ func summarizeNight(night []models.SleepStageRow, userID int, priority []string)
 		Core:       unionHours(chosen.core),
 		Deep:       unionHours(chosen.deep),
 		REM:        unionHours(chosen.rem),
-		InBed:      unionHours(everything),
+		InBed:      unionHours(chosen.every),
 		SleepStart: sleepStart,
 		SleepEnd:   sleepEnd,
 		InBedStart: inBedStart,
 		InBedEnd:   inBedEnd,
 	}, true
+}
+
+// bounds returns the earliest start and the latest end of spans, which must
+// not be empty.
+func bounds(spans []timeSpan) (start, end time.Time) {
+	start, end = spans[0].start, spans[0].end
+	for _, sp := range spans {
+		if sp.start.Before(start) {
+			start = sp.start
+		}
+		if sp.end.After(end) {
+			end = sp.end
+		}
+	}
+	return start, end
 }

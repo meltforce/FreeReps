@@ -34,10 +34,12 @@ func watchNight(day int) []models.SleepStageRow {
 // Two apps tracking the same night both write it into HealthKit with different
 // sample bounds. Adding their samples up gave a sleep time above the time in
 // bed (GitHub issue 14: efficiency over 100 %). The session takes its sleep
-// from one source and its time in bed from the clock time all samples cover.
+// from one source, and its time in bed from that source too: AutoSleep's
+// "In Bed" block ran hours past the last watch stage and was set against the
+// watch's sleep time.
 func TestOverlappingSourcesCountTheNightOnce(t *testing.T) {
 	stages := append(watchNight(1),
-		stageRow("AutoSleep", "In Bed", dec(1, 22, 45), dec(2, 7, 15)),
+		stageRow("AutoSleep", "In Bed", dec(1, 22, 45), dec(2, 10, 0)),
 		stageRow("AutoSleep", "Asleep", dec(1, 23, 10), dec(2, 6, 50)),
 	)
 
@@ -49,8 +51,8 @@ func TestOverlappingSourcesCountTheNightOnce(t *testing.T) {
 	if !near(s.TotalSleep, 7.5) || !near(s.Core, 4) || !near(s.Deep, 1.5) || !near(s.REM, 2) {
 		t.Errorf("sleep = %.2f (core %.2f, deep %.2f, rem %.2f), want 7.5 (4, 1.5, 2)", s.TotalSleep, s.Core, s.Deep, s.REM)
 	}
-	if !near(s.InBed, 8.5) {
-		t.Errorf("in bed = %.2f, want 8.5", s.InBed)
+	if !near(s.InBed, 8) || !s.InBedEnd.Equal(dec(2, 7, 0)) {
+		t.Errorf("in bed = %.2f until %s, want 8 until 07:00 — the watch's own samples", s.InBed, s.InBedEnd)
 	}
 	if !s.Date.Equal(dec(2, 0, 0)) {
 		t.Errorf("date = %s, want 2026-12-02", s.Date)
