@@ -23,6 +23,12 @@ type Range = (typeof RANGES)[number];
 
 const RANGE_DAYS: Record<Range, number> = { "7d": 7, "30d": 30, "90d": 90 };
 
+const LONG_RANGE: Record<Range, string> = {
+  "7d": "7 days",
+  "30d": "30 days",
+  "90d": "90 days",
+};
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isoDay(d: Date): string {
@@ -87,17 +93,18 @@ export default function SleepPage() {
     setParams(p, { replace: true });
   };
 
-  // Older steps from the night shown, so a gap without sessions is crossed
-  // in one step; newer steps by day, because the nights after the window are
-  // not loaded.
-  const olderISO = shiftDay(last ? last.Date.slice(0, 10) : endISO, -1);
+  // The arrows move the window by its own length; the date field reaches a
+  // single night.
+  const olderISO = shiftDay(endISO, -RANGE_DAYS[range]);
+  const newerISO = shiftDay(endISO, RANGE_DAYS[range]);
 
   const nightNav = (
     <NightNav
       value={endISO}
+      step={LONG_RANGE[range]}
       max={todayISO}
       onOlder={() => setDate(olderISO)}
-      onNewer={pinned ? () => setDate(shiftDay(endISO, 1)) : undefined}
+      onNewer={pinned ? () => setDate(newerISO) : undefined}
       onPick={setDate}
     />
   );
@@ -164,6 +171,7 @@ export default function SleepPage() {
       ) : isDesktop ? (
         <DesktopSleep
           session={last}
+          pinned={pinned}
           stages={lastNightStages}
           totals={totals}
           sessions={sessions}
@@ -174,6 +182,7 @@ export default function SleepPage() {
       ) : (
         <MobileSleep
           session={last}
+          pinned={pinned}
           stages={lastNightStages}
           totals={totals}
           sessions={sessions}
@@ -185,12 +194,15 @@ export default function SleepPage() {
 
 function NightNav({
   value,
+  step,
   max,
   onOlder,
   onNewer,
   onPick,
 }: {
   value: string;
+  /** What one arrow step covers, e.g. "30 days". */
+  step: string;
   max: string;
   onOlder: () => void;
   /** Absent while the window ends today. */
@@ -202,7 +214,8 @@ function NightNav({
       <button
         type="button"
         className="btn btn-secondary"
-        aria-label="Older night"
+        aria-label={`${step} earlier`}
+        title={`${step} earlier`}
         onClick={onOlder}
       >
         ←
@@ -211,7 +224,7 @@ function NightNav({
         className="input num"
         style={{ width: 150 }}
         type="date"
-        aria-label="Show the night up to this date"
+        aria-label="Last day of the window"
         value={value}
         max={max}
         onChange={(e) => onPick(e.target.value)}
@@ -219,7 +232,8 @@ function NightNav({
       <button
         type="button"
         className="btn btn-secondary"
-        aria-label="Newer night"
+        aria-label={`${step} later`}
+        title={`${step} later`}
         disabled={!onNewer}
         onClick={onNewer}
       >
@@ -231,6 +245,7 @@ function NightNav({
 
 function DesktopSleep({
   session,
+  pinned,
   stages,
   totals,
   sessions,
@@ -239,6 +254,8 @@ function DesktopSleep({
   awakenings,
 }: {
   session: SleepSession;
+  /** The window ends on a chosen date, not today. */
+  pinned: boolean;
   stages: SleepStage[];
   totals: StageTotals;
   sessions: SleepSession[];
@@ -320,7 +337,7 @@ function DesktopSleep({
       </Section>
 
       <Section
-        title={`Last ${sessions.length} nights`}
+        title={`${pinned ? "" : "Last "}${sessions.length} nights`}
         aside={
           averageHours != null ? (
             <>
@@ -341,11 +358,14 @@ function DesktopSleep({
 
 function MobileSleep({
   session,
+  pinned,
   stages,
   totals,
   sessions,
 }: {
   session: SleepSession;
+  /** The window ends on a chosen date, not today. */
+  pinned: boolean;
   stages: SleepStage[];
   totals: StageTotals;
   sessions: SleepSession[];
@@ -421,7 +441,8 @@ function MobileSleep({
           paddingBottom: 6,
         }}
       >
-        Last {Math.min(sessions.length, 10)} nights
+        {pinned ? "" : "Last "}
+        {Math.min(sessions.length, 10)} nights
       </div>
       <div>
         {sessions.slice(0, 10).map((s) => (
