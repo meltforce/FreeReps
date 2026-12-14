@@ -88,7 +88,11 @@ CREATE TABLE sleep_sessions (
 
 `derived` is true for a session computed from `sleep_stages`
 (`BackfillSleepSessions`) and false for one a source delivered as a whole. Only
-derived sessions are recomputed when stages arrive later.
+derived sessions are recomputed when stages arrive later, and only they are
+removed when their stages no longer produce a session on their date. A derived
+session whose stages are not stored is kept unchanged. A derived
+session's `date` is the calendar day its night ends on in
+`ingest.session_timezone`.
 
 ### `sleep_stages` (Hypertable)
 

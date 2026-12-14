@@ -95,6 +95,7 @@ func main() {
 	}
 	defer db.Close()
 	db.SetSourcePriority(cfg.SourcePriority)
+	db.SetLocation(cfg.Ingest.Location)
 	log.Info("database connected")
 
 	// Seed demo data if requested (via -demo flag or FREEREPS_DEMO=true env var)

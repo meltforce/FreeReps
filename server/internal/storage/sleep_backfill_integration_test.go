@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/claude/freereps/internal/models"
 )
@@ -138,4 +139,138 @@ func TestBoundedBackfillWritesTheChangedNightOnly(t *testing.T) {
 	if sessions != 1 {
 		t.Fatalf("%d sessions written, want 1 — the night of the 20th is outside the range", sessions)
 	}
+}
+
+// sleepByDate reads the sessions and the sleep_analysis metrics of the test
+// user, keyed by date.
+func sleepByDate(t *testing.T, db *DB) (sessions, metrics map[string]float64) {
+	t.Helper()
+	read := func(q string) map[string]float64 {
+		rows, err := db.Pool.Query(context.Background(), q, sleepTestUser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		got := map[string]float64{}
+		for rows.Next() {
+			var date string
+			var v float64
+			if err := rows.Scan(&date, &v); err != nil {
+				t.Fatal(err)
+			}
+			got[date] = v
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	return read(`SELECT date::text, total_sleep FROM sleep_sessions WHERE user_id = $1`),
+		read(`SELECT (time AT TIME ZONE 'UTC')::date::text, qty FROM health_metrics WHERE user_id = $1 AND metric_name = 'sleep_analysis'`)
+}
+
+func wantSleep(t *testing.T, db *DB, want map[string]float64) {
+	t.Helper()
+	sessions, metrics := sleepByDate(t, db)
+	for name, got := range map[string]map[string]float64{"sessions": sessions, "sleep_analysis": metrics} {
+		if len(got) != len(want) {
+			t.Errorf("%s = %v, want %v", name, got, want)
+			continue
+		}
+		for date, v := range want {
+			if g, ok := got[date]; !ok || !near(g, v) {
+				t.Errorf("%s = %v, want %v", name, got, want)
+				break
+			}
+		}
+	}
+}
+
+// The iOS app splits a night across requests. When the first part ends before
+// midnight, its session is dated a day earlier than the whole night and stayed
+// next to it, so the hours before midnight counted twice (GitHub issue 10).
+func TestSessionThatMovedToAnotherDateIsRemoved(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	evening := stageRow("", "Core", dec(1, 21, 0), dec(1, 23, 30))
+
+	for name, rest := range map[string]models.SleepStageRow{
+		"second part starts before midnight": stageRow("", "Core", dec(1, 23, 30), dec(2, 5, 0)),
+		"second part starts after midnight":  stageRow("", "Core", dec(2, 0, 30), dec(2, 6, 0)),
+		"second part starts 5 hours later":   stageRow("", "Core", dec(2, 4, 30), dec(2, 10, 0)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := sleepTestDB(t)
+			for _, part := range []models.SleepStageRow{evening, rest} {
+				insertNight(t, db, []models.SleepStageRow{part})
+				if err := db.BackfillSleepSessionsBetween(context.Background(), log, sleepTestUser, part.StartTime, part.EndTime); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wantSleep(t, db, map[string]float64{"2026-12-02": 8})
+		})
+	}
+}
+
+// A changed zone moves nights to another date. The rebuild at server start has
+// to leave one row per night, and the sessions a source delivered as a whole.
+func TestChangedZoneMovesTheDerivedSessions(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 23:00 to 07:00 in Tokyo, ending on the morning of the 6th there.
+	insertNight(t, db, []models.SleepStageRow{stageRow("", "Core", dec(5, 14, 0), dec(5, 22, 0))})
+	if err := db.BackfillSleepSessions(ctx, log); err != nil {
+		t.Fatal(err)
+	}
+	wantSleep(t, db, map[string]float64{"2026-12-05": 8})
+
+	if err := db.InsertSleepSession(ctx, models.SleepSessionRow{
+		UserID: sleepTestUser, Date: dec(3, 0, 0), TotalSleep: 6.9,
+		SleepStart: dec(2, 23, 0), SleepEnd: dec(3, 7, 0), InBedStart: dec(2, 23, 0), InBedEnd: dec(3, 7, 0),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	db.SetLocation(tokyo)
+	if err := db.BackfillSleepSessions(ctx, log); err != nil {
+		t.Fatal(err)
+	}
+	sessions, metrics := sleepByDate(t, db)
+	if len(sessions) != 2 || !near(sessions["2026-12-06"], 8) || !near(sessions["2026-12-03"], 6.9) {
+		t.Errorf("sessions = %v, want the night on 2026-12-06 and the delivered one on 2026-12-03", sessions)
+	}
+	if len(metrics) != 1 || !near(metrics["2026-12-06"], 8) {
+		t.Errorf("sleep_analysis = %v, want 8 on 2026-12-06 only", metrics)
+	}
+}
+
+// A database can hold derived sessions whose stages are gone. They cannot be
+// derived again, so a rebuild that does not produce them has to keep them.
+func TestSessionWithoutStagesIsKept(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	insertNight(t, db, watchNight(1))
+	if err := db.BackfillSleepSessions(ctx, log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Pool.Exec(ctx, `DELETE FROM sleep_stages WHERE user_id = $1`, sleepTestUser); err != nil {
+		t.Fatal(err)
+	}
+
+	night := watchNight(2)
+	insertNight(t, db, night)
+	if err := db.BackfillSleepSessionsBetween(ctx, log, sleepTestUser, night[0].StartTime, night[len(night)-1].EndTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.BackfillSleepSessions(ctx, log); err != nil {
+		t.Fatal(err)
+	}
+	wantSleep(t, db, map[string]float64{"2026-12-02": 7.5, "2026-12-03": 7.5})
 }

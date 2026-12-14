@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/claude/freereps/internal/models"
+	"github.com/jackc/pgx/v5"
 )
 
 // InsertSleepSession upserts a sleep session a source delivered as a whole (one
@@ -146,8 +148,10 @@ func (db *DB) SleepStageUserIDs(ctx context.Context) ([]int, error) {
 // A derived session is recomputed on every call and rewritten when its figures
 // changed: the iOS app delivers a night across several requests, and a session
 // written after the first of them would otherwise keep that part of the night
-// for good. A session a source delivered as a whole (Oura, Health Auto Export
-// aggregated) is never overwritten.
+// for good. A derived session is removed when its stages are stored and no
+// longer produce a session on its date.
+// A session a source delivered as a whole (Oura, Health Auto Export aggregated)
+// is never overwritten or removed.
 func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error {
 	userIDs, err := db.SleepStageUserIDs(ctx)
 	if err != nil {
@@ -170,6 +174,10 @@ func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error
 	return nil
 }
 
+// derivedSleepSource is the source of the sleep_analysis metric written next to
+// a derived session.
+const derivedSleepSource = "FreeReps Backfill"
+
 // sleepRebuildMargin is how far around newly stored stages the stages are read
 // to derive the sessions those stages belong to. A session holds every sleep
 // period ending on its date, and a period reaches across nightGap-sized gaps,
@@ -188,29 +196,44 @@ func (db *DB) BackfillSleepSessionsBetween(ctx context.Context, log *slog.Logger
 	return err
 }
 
-// backfillUserSleepSessions writes the derived sessions of one user, limited
-// to the nights around changed when it is set.
+// backfillUserSleepSessions writes the derived sessions of one user and removes
+// the ones the stages no longer produce, limited to the nights around changed
+// when it is set.
 func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, userID int, changed *timeSpan) (int, error) {
+	db.sleepRebuildMu.Lock()
+	defer db.sleepRebuildMu.Unlock()
+
+	loc := db.location
+	if loc == nil {
+		loc = time.UTC
+	}
+
 	readFrom := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	readTo := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	firstDate, lastDate := readFrom, readTo
 	if changed != nil {
 		readFrom = changed.start.Add(-sleepRebuildMargin)
 		readTo = changed.end.Add(sleepRebuildMargin)
+		// The nights new stages can change: they join a period that ended up to
+		// nightGap earlier, so at most the day before, or one that ends the day
+		// after. Nights further out may be cut off by the range that was read.
+		firstDate = calendarDay(changed.start, loc).AddDate(0, 0, -1)
+		lastDate = calendarDay(changed.end, loc).AddDate(0, 0, 1)
 	}
 	stages, err := db.QuerySleepStages(ctx, readFrom, readTo, userID)
 	if err != nil {
 		return 0, fmt.Errorf("querying stages: %w", err)
 	}
 
-	sessions := buildSleepSessions(stages, userID, db.ResolveSourcePriority(ctx, userID, "sleep"))
+	sessions := buildSleepSessions(stages, userID, db.ResolveSourcePriority(ctx, userID, "sleep"), loc)
 
 	var written int
+	produced := make(map[time.Time]bool, len(sessions))
 	for _, session := range sessions {
-		// Nights at the edge of the range that was read may be incomplete;
-		// only those two days inside it are written.
-		if changed != nil && (session.Date.Before(readFrom.Add(48*time.Hour)) || session.Date.After(readTo.Add(-48*time.Hour))) {
+		if session.Date.Before(firstDate) || session.Date.After(lastDate) {
 			continue
 		}
+		produced[session.Date] = true
 		// The IS DISTINCT FROM guard keeps an unchanged night from being
 		// rewritten.
 		tag, err := db.Pool.Exec(ctx,
@@ -251,7 +274,7 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 			Time:       session.Date.Add(12 * time.Hour), // noon UTC for stable dedup
 			UserID:     userID,
 			MetricName: "sleep_analysis",
-			Source:     "FreeReps Backfill",
+			Source:     derivedSleepSource,
 			Units:      "hr",
 			Qty:        &qty,
 		}
@@ -260,8 +283,61 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 		}
 	}
 
-	if written > 0 {
-		log.Info("derived sleep sessions for user", "user_id", userID, "sessions", written)
+	removed, err := db.removeStaleSleepSessions(ctx, userID, firstDate, lastDate, produced, stages)
+	if err != nil {
+		return written, err
+	}
+
+	if written > 0 || removed > 0 {
+		log.Info("derived sleep sessions for user", "user_id", userID, "sessions", written, "removed", removed)
 	}
 	return written, nil
+}
+
+// removeStaleSleepSessions deletes the derived sessions dated between first and
+// last that are not in produced, with the sleep_analysis metric written next to
+// them. Such a session remains when later stages move the end of a night to
+// another date, or when the configured zone changes; the night would otherwise
+// be counted on both dates.
+//
+// A session with no stage in its sleep period is kept: a database can hold
+// sessions whose stages are gone, and nothing could derive them again.
+func (db *DB) removeStaleSleepSessions(ctx context.Context, userID int, first, last time.Time, produced map[time.Time]bool, stages []models.SleepStageRow) (int, error) {
+	rows, err := db.Pool.Query(ctx,
+		`SELECT date, sleep_start, sleep_end FROM sleep_sessions
+		 WHERE user_id = $1 AND derived AND date >= $2 AND date <= $3
+		   AND sleep_start IS NOT NULL AND sleep_end IS NOT NULL`,
+		userID, first, last)
+	if err != nil {
+		return 0, fmt.Errorf("querying derived sessions: %w", err)
+	}
+	type derivedSession struct{ Date, SleepStart, SleepEnd time.Time }
+	stored, err := pgx.CollectRows(rows, pgx.RowToStructByPos[derivedSession])
+	if err != nil {
+		return 0, fmt.Errorf("scanning derived sessions: %w", err)
+	}
+
+	var removed int
+	for _, s := range stored {
+		if produced[s.Date] || !slices.ContainsFunc(stages, func(st models.SleepStageRow) bool {
+			return st.StartTime.Before(s.SleepEnd) && st.EndTime.After(s.SleepStart)
+		}) {
+			continue
+		}
+		// The metric first: when the second statement fails, the session is
+		// still there and the next run removes both.
+		if _, err := db.Pool.Exec(ctx,
+			`DELETE FROM health_metrics
+			 WHERE user_id = $1 AND metric_name = 'sleep_analysis' AND source = $2 AND time = $3`,
+			userID, derivedSleepSource, s.Date.Add(12*time.Hour)); err != nil {
+			return removed, fmt.Errorf("removing stale sleep_analysis metric: %w", err)
+		}
+		if _, err := db.Pool.Exec(ctx,
+			`DELETE FROM sleep_sessions WHERE user_id = $1 AND date = $2 AND derived`,
+			userID, s.Date); err != nil {
+			return removed, fmt.Errorf("removing stale session: %w", err)
+		}
+		removed++
+	}
+	return removed, nil
 }

@@ -46,6 +46,10 @@ ingest:
   # a workout_sets row's natural key, so this value must be the same on every
   # host that imports — reading one export in two zones stores every session
   # twice. Startup fails on an unknown zone, on "" and on "Local".
+  #
+  # It is also the zone whose calendar day a night derived from sleep stages is
+  # dated by. A restart after a change re-dates the nights whose stages are
+  # stored.
   session_timezone: "Europe/Berlin"
 
 oura:

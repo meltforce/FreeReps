@@ -435,6 +435,9 @@ instant is part of a row's natural key. `ingest.session_timezone` in
 host that imports the same export — reading one export in two zones stores every
 session twice ([`archive/INCIDENTS.md`](archive/INCIDENTS.md), 2026-08-10).
 
+The same setting decides which day a night belongs to when it is derived from
+sleep stages: the day it ends on in that zone. The default is `Europe/Berlin`.
+
 ## Supported Metrics
 
 124 metric names are on the allowlist. `GET /api/v1/metrics/available` returns

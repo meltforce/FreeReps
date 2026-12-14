@@ -17,6 +17,14 @@ type DB struct {
 	Pool           *pgxpool.Pool
 	SourcePriority []string
 
+	// location is the zone derived sleep sessions are dated in; nil is UTC.
+	location *time.Location
+
+	// sleepRebuildMu serialises the derivation of sleep sessions. It reads the
+	// stages, then writes and removes sessions; of two overlapping runs, the one
+	// that read before the other's stages were stored would remove its session.
+	sleepRebuildMu sync.Mutex
+
 	// Available metrics cache (per user_id, bounded).
 	availMetricsMu    sync.RWMutex
 	availMetricsCache map[int]*availMetricsCacheEntry
@@ -37,6 +45,12 @@ type availMetricsCacheEntry struct {
 // the lowest priority.
 func (db *DB) SetSourcePriority(priorities []string) {
 	db.SourcePriority = priorities
+}
+
+// SetLocation configures the zone whose calendar day a derived sleep session
+// is dated by.
+func (db *DB) SetLocation(loc *time.Location) {
+	db.location = loc
 }
 
 // New creates a new DB with a connection pool.

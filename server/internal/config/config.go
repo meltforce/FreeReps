@@ -100,7 +100,7 @@ type TailscaleConfig struct {
 	StateDir string `yaml:"state_dir"`
 }
 
-// IngestConfig holds settings for reading files whose timestamps carry no zone.
+// IngestConfig holds the zone for data whose timestamps do not carry one.
 type IngestConfig struct {
 	// SessionTimezone is the IANA zone the Alpha Progression CSV's wall-clock
 	// session times are read in. It must be an explicit configuration value
@@ -108,6 +108,9 @@ type IngestConfig struct {
 	// workout_sets_source_natural_key (migration 000020), so reading the same
 	// file in two zones inserts every session twice. That is the 2026-08-10
 	// entry in INCIDENTS.md.
+	//
+	// Sleep sessions derived from stages are dated by the calendar day in this
+	// zone as well (storage.DB.SetLocation).
 	SessionTimezone string `yaml:"session_timezone"`
 
 	// Location is SessionTimezone resolved by Load. Nothing outside this

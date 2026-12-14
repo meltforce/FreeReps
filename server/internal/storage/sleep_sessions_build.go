@@ -18,6 +18,13 @@ const nightGap = 6 * time.Hour
 
 type timeSpan struct{ start, end time.Time }
 
+// calendarDay is the day t falls on in loc, as midnight UTC of that day: the
+// form a DATE column is written and read in.
+func calendarDay(t time.Time, loc *time.Location) time.Time {
+	y, m, d := t.In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
 // unionHours is the time covered by at least one span. Overlapping spans count
 // once, which is what makes a figure built from several sources, or from a
 // source that reports a sample twice, stay within the clock time it describes.
@@ -79,10 +86,11 @@ func (s *sourceSleep) all() []timeSpan {
 // "Asleep" is sleep without a stage (AutoSleep, and Apple Watch before
 // watchOS 9). It counts towards total sleep and towards none of the stages.
 //
-// The date is the UTC date that source's night ends on. Several sleep periods ending on
-// the same date (a night and a nap) form one session: the durations add up,
-// the start and end are those of the period with the most sleep.
-func buildSleepSessions(stages []models.SleepStageRow, userID int, priority []string) []models.SleepSessionRow {
+// The date is the calendar day in loc that source's night ends on. Several
+// sleep periods ending on the same date (a night and a nap) form one session:
+// the durations add up, the start and end are those of the period with the most
+// sleep.
+func buildSleepSessions(stages []models.SleepStageRow, userID int, priority []string, loc *time.Location) []models.SleepSessionRow {
 	valid := make([]models.SleepStageRow, 0, len(stages))
 	for _, s := range stages {
 		if s.EndTime.After(s.StartTime) {
@@ -93,7 +101,7 @@ func buildSleepSessions(stages []models.SleepStageRow, userID int, priority []st
 
 	byDate := map[time.Time]*models.SleepSessionRow{}
 	flush := func(night []models.SleepStageRow) {
-		session, ok := summarizeNight(night, userID, priority)
+		session, ok := summarizeNight(night, userID, priority, loc)
 		if !ok {
 			return
 		}
@@ -144,7 +152,7 @@ func buildSleepSessions(stages []models.SleepStageRow, userID int, priority []st
 // summarizeNight computes the session of one sleep period. It reports false
 // when no source recorded sleep in it, as for a night that only holds an
 // "In Bed" sample from the iPhone's sleep schedule.
-func summarizeNight(night []models.SleepStageRow, userID int, priority []string) (models.SleepSessionRow, bool) {
+func summarizeNight(night []models.SleepStageRow, userID int, priority []string, loc *time.Location) (models.SleepSessionRow, bool) {
 	bySource := map[string]*sourceSleep{}
 
 	for _, s := range night {
@@ -200,7 +208,7 @@ func summarizeNight(night []models.SleepStageRow, userID int, priority []string)
 
 	return models.SleepSessionRow{
 		UserID:     userID,
-		Date:       inBedEnd.UTC().Truncate(24 * time.Hour),
+		Date:       calendarDay(inBedEnd, loc),
 		TotalSleep: chosenSleep,
 		Asleep:     chosenSleep,
 		Core:       unionHours(chosen.core),

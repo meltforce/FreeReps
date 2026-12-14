@@ -43,7 +43,7 @@ func TestOverlappingSourcesCountTheNightOnce(t *testing.T) {
 		stageRow("AutoSleep", "Asleep", dec(1, 23, 10), dec(2, 6, 50)),
 	)
 
-	got := buildSleepSessions(stages, 1, []string{"Withings", "Oura", ""})
+	got := buildSleepSessions(stages, 1, []string{"Withings", "Oura", ""}, time.UTC)
 	if len(got) != 1 {
 		t.Fatalf("got %d sessions, want 1", len(got))
 	}
@@ -67,7 +67,7 @@ func TestSourcePriorityPicksTheSleepSource(t *testing.T) {
 		stageRow("AutoSleep", "Asleep", dec(1, 23, 10), dec(2, 6, 50)),
 	)
 
-	got := buildSleepSessions(stages, 1, []string{"AutoSleep", ""})
+	got := buildSleepSessions(stages, 1, []string{"AutoSleep", ""}, time.UTC)
 	if len(got) != 1 {
 		t.Fatalf("got %d sessions, want 1", len(got))
 	}
@@ -82,7 +82,7 @@ func TestUnstagedSleepCountsAsSleep(t *testing.T) {
 	got := buildSleepSessions([]models.SleepStageRow{
 		stageRow("AutoSleep", "In Bed", dec(1, 22, 30), dec(2, 7, 0)),
 		stageRow("AutoSleep", "Asleep", dec(1, 23, 0), dec(2, 6, 30)),
-	}, 1, nil)
+	}, 1, nil, time.UTC)
 
 	if len(got) != 1 {
 		t.Fatalf("got %d sessions, want 1", len(got))
@@ -99,7 +99,7 @@ func TestNapDoesNotJoinTwoNights(t *testing.T) {
 	stages := append(watchNight(1), watchNight(2)...)
 	stages = append(stages, stageRow("", "Core", dec(2, 14, 0), dec(2, 14, 40)))
 
-	got := buildSleepSessions(stages, 1, nil)
+	got := buildSleepSessions(stages, 1, nil, time.UTC)
 	if len(got) != 2 {
 		t.Fatalf("got %d sessions, want 2", len(got))
 	}
@@ -120,8 +120,28 @@ func TestNapDoesNotJoinTwoNights(t *testing.T) {
 func TestInBedAloneIsNoSession(t *testing.T) {
 	got := buildSleepSessions([]models.SleepStageRow{
 		stageRow("", "In Bed", dec(1, 23, 0), dec(2, 7, 0)),
-	}, 1, nil)
+	}, 1, nil, time.UTC)
 	if len(got) != 0 {
 		t.Fatalf("got %d sessions, want 0", len(got))
+	}
+}
+
+// The date is the day the night ends on where the user sleeps. Read in UTC, a
+// night ending before 09:00 at +0900 was filed under the previous day
+// (GitHub issue 10).
+func TestSessionDateIsTheLocalDay(t *testing.T) {
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages := []models.SleepStageRow{
+		stageRow("", "Core", time.Date(2026, 12, 1, 23, 0, 0, 0, tokyo), time.Date(2026, 12, 2, 7, 0, 0, 0, tokyo)),
+	}
+
+	if got := buildSleepSessions(stages, 1, nil, tokyo); len(got) != 1 || !got[0].Date.Equal(dec(2, 0, 0)) {
+		t.Errorf("in Asia/Tokyo: %+v, want one session dated 2026-12-02", got)
+	}
+	if got := buildSleepSessions(stages, 1, nil, time.UTC); len(got) != 1 || !got[0].Date.Equal(dec(1, 0, 0)) {
+		t.Errorf("in UTC: %+v, want one session dated 2026-12-01", got)
 	}
 }
