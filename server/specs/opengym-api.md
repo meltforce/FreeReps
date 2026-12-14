@@ -137,7 +137,7 @@ Measured on the instance (the Upper session of 2026-11-05, shortened to two exer
 |---|---|
 | `id` | Stable workout id. Observed prefixes: `iw` for workouts imported from Hevy, `mw` for workouts logged through openGym's MCP server, `w_<epoch ms>` in upstream examples for app-logged ones. The prefixes are an observation, not documented API. |
 | `d` | The day as the phone saw it (local date), `YYYY-MM-DD` |
-| `start`, `end` | Epoch **milliseconds**. `end` can be absent on an unfinished or paper-logged workout. |
+| `start`, `end` | Epoch **milliseconds**, as an integer or with a fraction (`1797168080477.937`, seen on a workout logged with a paired Apple Watch); FreeReps rounds to the millisecond. `end` can be absent on an unfinished or paper-logged workout. |
 | `routineId` | openGym routine id the session was started from, or `null`. The Hevy import sets `null` for every workout. |
 | `name` | Session name |
 | `entries[].id` | **Catalogue id** (`"0025"`, four or five digits) or a custom exercise id. No exercise name is in the workout. |

@@ -61,7 +61,7 @@ func (m Mapper) MapWorkout(st *State, w Workout) ([]models.WorkoutSetRow, error)
 	var endPtr *time.Time
 	var duration string
 	if w.End != nil {
-		end := time.UnixMilli(*w.End)
+		end := w.End.Time()
 		if end.After(start) {
 			endPtr = &end
 			duration = formatDuration(end.Sub(start))
@@ -137,7 +137,7 @@ func (m Mapper) MapWorkout(st *State, w Workout) ([]models.WorkoutSetRow, error)
 // configured timezone when the app recorded no start.
 func (m Mapper) SessionStart(w Workout) (time.Time, error) {
 	if w.Start != nil {
-		return time.UnixMilli(*w.Start), nil
+		return w.Start.Time(), nil
 	}
 	loc := m.Location
 	if loc == nil {

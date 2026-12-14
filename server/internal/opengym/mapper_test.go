@@ -176,7 +176,7 @@ func TestMapWorkoutWeightedChinUp(t *testing.T) {
 
 func intp(i int) *int           { return &i }
 func floatp(f float64) *float64 { return &f }
-func int64p(i int64) *int64     { return &i }
+func epochp(ms int64) *EpochMS  { e := EpochMS(ms); return &e }
 
 func TestMapWorkoutWithoutStartUsesDayInSessionTimezone(t *testing.T) {
 	st := loadState(t)
@@ -228,7 +228,7 @@ func TestMapWorkoutSkipsSetsNotDone(t *testing.T) {
 func TestMapWorkoutExerciseNames(t *testing.T) {
 	st := loadState(t)
 	st.CustomEx = []CustomExercise{{ID: "cx1", Name: "Landmine row", Equipment: "barbell"}}
-	w := Workout{ID: "w_1", Day: "2026-11-24", Start: int64p(1795500000000), Entries: []Entry{
+	w := Workout{ID: "w_1", Day: "2026-11-24", Start: epochp(1795500000000), Entries: []Entry{
 		{ID: "cx1", Sets: []Set{{Weight: floatp(40), Reps: intp(10), Done: true}}},
 		{ID: "4102", Sets: []Set{{Weight: floatp(5), Reps: intp(8), Done: true}}},
 	}}
@@ -308,5 +308,39 @@ func TestDecodeNullFieldsAsAbsent(t *testing.T) {
 	}
 	if shape := unobservedShape(s); shape != "" {
 		t.Errorf("sec:null reported as %q, want a plain set", shape)
+	}
+}
+
+// A workout logged with a paired Apple Watch can carry a fractional start.
+// Decoding it into an int64 failed the whole state, so no workout of the
+// profile was synced any more (GitHub issue 15).
+func TestDecodeFractionalTimestamps(t *testing.T) {
+	const doc = `{"state":{"workouts":[
+		{"id":"w_1","start":1797168080477.937,"end":1797171680000.2},
+		{"id":"w_2","start":1797168080477,"end":null},
+		{"id":"w_3"}]},"rev":1}`
+	var resp DataResponse
+	if err := json.Unmarshal([]byte(doc), &resp); err != nil {
+		t.Fatal(err)
+	}
+	ws := resp.State.Workouts
+	if got := ws[0].Start.Time(); !got.Equal(time.UnixMilli(1797168080478)) {
+		t.Errorf("fractional start = %d ms, want 1797168080478", got.UnixMilli())
+	}
+	if got := ws[0].End.Time(); !got.Equal(time.UnixMilli(1797171680000)) {
+		t.Errorf("fractional end = %d ms, want 1797171680000", got.UnixMilli())
+	}
+	if got := ws[1].Start.Time(); !got.Equal(time.UnixMilli(1797168080477)) {
+		t.Errorf("integer start = %d ms, want 1797168080477", got.UnixMilli())
+	}
+	if ws[1].End != nil || ws[2].Start != nil || ws[2].End != nil {
+		t.Error("a null or absent timestamp decoded as present")
+	}
+
+	for _, bad := range []string{`"1797168080477"`, `1e300`} {
+		var e EpochMS
+		if err := json.Unmarshal([]byte(bad), &e); err == nil {
+			t.Errorf("%s decoded as %d, want an error", bad, e)
+		}
 	}
 }

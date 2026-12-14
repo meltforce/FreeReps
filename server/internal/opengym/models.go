@@ -5,7 +5,12 @@
 // every other key is ignored. Wire format: server/specs/opengym-api.md.
 package opengym
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"time"
+)
 
 // DataResponse is the body of GET /api/data.
 type DataResponse struct {
@@ -45,12 +50,36 @@ type Workout struct {
 	Day string `json:"d"`
 	// Start and End are epoch milliseconds. Either can be absent on a workout
 	// logged on paper; End is absent on an unfinished one.
-	Start     *int64  `json:"start"`
-	End       *int64  `json:"end"`
-	RoutineID *string `json:"routineId"`
-	Name      string  `json:"name"`
-	Entries   []Entry `json:"entries"`
+	Start     *EpochMS `json:"start"`
+	End       *EpochMS `json:"end"`
+	RoutineID *string  `json:"routineId"`
+	Name      string   `json:"name"`
+	Entries   []Entry  `json:"entries"`
 }
+
+// EpochMS is an instant in epoch milliseconds. openGym also writes it with a
+// fraction (1797168080477.937). Decoding into an int64 rejects that, and one
+// such value fails the whole state document, so the value is rounded to the
+// nearest millisecond instead.
+type EpochMS int64
+
+// UnmarshalJSON accepts any JSON number.
+func (e *EpochMS) UnmarshalJSON(b []byte) error {
+	var f float64
+	if err := json.Unmarshal(b, &f); err != nil {
+		return err
+	}
+	// Above 2^53 a float64 no longer holds every integer, and the conversion to
+	// int64 is undefined further up.
+	if math.Abs(f) > 1<<53 {
+		return fmt.Errorf("epoch milliseconds out of range: %s", b)
+	}
+	*e = EpochMS(math.Round(f))
+	return nil
+}
+
+// Time returns the instant.
+func (e EpochMS) Time() time.Time { return time.UnixMilli(int64(e)) }
 
 // Entry is one exercise inside a workout. ID is a catalogue id ("0025") or the
 // id of a CustomExercise; the workout carries no exercise name.

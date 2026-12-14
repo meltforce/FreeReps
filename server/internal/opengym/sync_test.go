@@ -141,7 +141,7 @@ func stateWithFixture(t *testing.T) State {
 	st := *loadState(t)
 	old := workoutByID(t, &st, "iw2do12qenuxn")
 	old.ID = "iw-before-cutoff"
-	old.Start = int64p(time.Date(2026, 9, 20, 10, 0, 0, 0, time.UTC).UnixMilli())
+	old.Start = epochp(time.Date(2026, 9, 20, 10, 0, 0, 0, time.UTC).UnixMilli())
 	st.Workouts = append(st.Workouts, old)
 	return st
 }
