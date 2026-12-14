@@ -13,6 +13,14 @@ on:
   schedule:
     - cron: '17 5 * * 1'
 
+# One run per ref at a time, across events. A push and the weekly schedule on
+# main otherwise deploy side by side, and the second `docker compose up -d`
+# fails on the container name the first one holds. Runs queue instead of
+# cancelling, because a cancelled run can stop in the middle of a deploy.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   backend:
     timeout-minutes: 30
