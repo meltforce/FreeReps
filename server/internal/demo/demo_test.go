@@ -124,6 +124,34 @@ func TestGenerateSleep(t *testing.T) {
 	}
 }
 
+// TestEveryNightHasADurationOnItsWakeDay covers the demo's correlation page
+// showing no paired days: the seed stored whole sessions without the
+// sleep_analysis metric, and dated them by the evening instead of the morning.
+func TestEveryNightHasADurationOnItsWakeDay(t *testing.T) {
+	rng := rand.New(rand.NewSource(randSeed))
+	end := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	sessions, _ := generateSleep(rng, end.AddDate(0, 0, -daysBack), end)
+	metrics := sleepDurationMetrics(sessions)
+
+	if len(metrics) != daysBack {
+		t.Fatalf("sleep_analysis rows = %d, want %d", len(metrics), daysBack)
+	}
+	days := map[string]bool{}
+	for i, m := range metrics {
+		day := m.Time.Format(time.DateOnly)
+		if want := sessions[i].SleepEnd.Format(time.DateOnly); day != want {
+			t.Fatalf("night ending %s has its duration on %s", want, day)
+		}
+		if m.MetricName != "sleep_analysis" || m.Qty == nil || *m.Qty != sessions[i].TotalSleep {
+			t.Fatalf("metric %+v does not carry the session's duration", m)
+		}
+		days[day] = true
+	}
+	if len(days) != daysBack {
+		t.Errorf("durations cover %d days, want %d", len(days), daysBack)
+	}
+}
+
 // TestGenerateWorkouts verifies that workout generation produces a reasonable
 // number of workouts with valid heart rate data.
 func TestGenerateWorkouts(t *testing.T) {
