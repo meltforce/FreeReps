@@ -19,17 +19,19 @@ import "github.com/claude/freereps/internal/models"
 // rows hold metres — and `display_multiplier` leads from this unit to that one.
 // Changing an entry here therefore needs a migration for the multiplier.
 var canonicalUnit = map[string]string{
-	"active_energy":              "kcal",
-	"basal_energy_burned":        "kcal",
-	"time_in_daylight":           "min",
-	"walking_heart_rate_average": "bpm",
-	"distance_walking_running":   "m",
-	"distance_cycling":           "m",
-	"distance_swimming":          "m",
-	"height":                     "m",
-	"weight_body_mass":           "kg",
-	"lean_body_mass":             "kg",
-	"dietary_energy_consumed":    "kcal",
+	"active_energy":                 "kcal",
+	"basal_energy_burned":           "kcal",
+	"time_in_daylight":              "min",
+	"walking_heart_rate_average":    "bpm",
+	"distance_walking_running":      "m",
+	"distance_cycling":              "m",
+	"distance_swimming":             "m",
+	"distance_wheelchair":           "m",
+	"distance_downhill_snow_sports": "m",
+	"height":                        "m",
+	"weight_body_mass":              "kg",
+	"lean_body_mass":                "kg",
+	"dietary_energy_consumed":       "kcal",
 }
 
 // unitFactor gives the factor from a delivered unit to the canonical one. A

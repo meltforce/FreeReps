@@ -175,6 +175,73 @@ func TestCumulativeKeepsEverySample(t *testing.T) {
 	}
 }
 
+// TestDaylightIsSummed covers GitHub issue #16: three samples of 2, 3 and 5
+// minutes were reported as a day of 3.33 minutes, because the metric was missing
+// from cumulativeMetrics. The samples lie in separate 5-minute windows, so an
+// average of window averages cannot pass for the total.
+func TestDaylightIsSummed(t *testing.T) {
+	db := aggTestDB(t)
+	ctx := context.Background()
+
+	const metric, want = "time_in_daylight", 10.0
+	insert(t, db, []models.HealthMetricRow{
+		row(at(9, 0, 0), metric, "", 2),
+		row(at(12, 0, 0), metric, "", 3),
+		row(at(15, 0, 0), metric, "", 5),
+	})
+
+	start, end := at(0, 0, 0), at(0, 0, 0).AddDate(0, 0, 1)
+	series, err := db.GetTimeSeries(ctx, metric, start, end, "1 day", aggTestUser)
+	if err != nil {
+		t.Fatalf("GetTimeSeries: %v", err)
+	}
+	if len(series) != 1 || series[0].Avg == nil || !nearly(*series[0].Avg, want) {
+		t.Errorf("GetTimeSeries = %v, want one day of %.0f", series, want)
+	}
+
+	stats, err := db.GetMetricStats(ctx, metric, start, end, aggTestUser)
+	if err != nil {
+		t.Fatalf("GetMetricStats: %v", err)
+	}
+	if stats.Avg == nil || !nearly(*stats.Avg, want) {
+		t.Errorf("GetMetricStats.Avg = %v, want %.0f", stats.Avg, want)
+	}
+
+	daily, err := db.GetDailySeries(ctx, aggTestUser, []string{metric}, start, end)
+	if err != nil {
+		t.Fatalf("GetDailySeries: %v", err)
+	}
+	if points := daily[metric]; len(points) != 1 || !nearly(points[0].Value, want) {
+		t.Errorf("GetDailySeries = %v, want one day of %.0f", points, want)
+	}
+}
+
+// TestCumulativeFlagMatchesAggregation catches a metric that is summed while the
+// allowlist calls it an average, or the reverse. The aggregation reads
+// cumulativeMetrics, the UI labels and MCP clients read is_cumulative, and a
+// mismatch between the two raises no error.
+func TestCumulativeFlagMatchesAggregation(t *testing.T) {
+	db := aggTestDB(t)
+
+	metrics, err := db.GetAllowedMetrics(context.Background())
+	if err != nil {
+		t.Fatalf("GetAllowedMetrics: %v", err)
+	}
+	listed := make(map[string]bool, len(metrics))
+	for _, m := range metrics {
+		listed[m.MetricName] = true
+		if m.IsCumulative != cumulativeMetrics[m.MetricName] {
+			t.Errorf("%s: is_cumulative = %v, cumulativeMetrics = %v",
+				m.MetricName, m.IsCumulative, cumulativeMetrics[m.MetricName])
+		}
+	}
+	for name := range cumulativeMetrics {
+		if !listed[name] {
+			t.Errorf("%s is in cumulativeMetrics but not in metric_allowlist", name)
+		}
+	}
+}
+
 // TestHeartRateWeighsWindowsAlike pins the two-stage average. On 2026-09-18 six
 // workouts covered 16% of the day and held 77% of the heart rate rows, so an
 // average over rows is carried by the training while an average over 5-minute

@@ -40,6 +40,20 @@ func TestNormalizeUnits(t *testing.T) {
 			converted: true,
 		},
 		{
+			name:      "wheelchair distance is stored in metres",
+			row:       models.HealthMetricRow{MetricName: "distance_wheelchair", Units: "km", Qty: f(1.5)},
+			wantQty:   1500,
+			wantUnits: "m",
+			converted: true,
+		},
+		{
+			name:      "downhill snow sports distance is stored in metres",
+			row:       models.HealthMetricRow{MetricName: "distance_downhill_snow_sports", Units: "mi", Qty: f(1)},
+			wantQty:   1609.344,
+			wantUnits: "m",
+			converted: true,
+		},
+		{
 			name:      "count per minute is renamed, not rescaled",
 			row:       models.HealthMetricRow{MetricName: "walking_heart_rate_average", Units: "count/min", Qty: f(94)},
 			wantQty:   94,

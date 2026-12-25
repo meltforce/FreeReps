@@ -194,6 +194,8 @@ func dedupCTEMultiMetricRange(priorityByMetric map[string][]string, metricNames 
 }
 
 // cumulativeMetrics are metrics that should be summed (not averaged) when aggregating.
+// An entry needs a migration that sets metric_allowlist.is_cumulative: the UI and
+// MCP clients read from that column whether a figure is a total.
 var cumulativeMetrics = map[string]bool{
 	"active_energy":                 true,
 	"basal_energy_burned":           true,
@@ -209,6 +211,10 @@ var cumulativeMetrics = map[string]bool{
 	"push_count":                    true,
 	"swimming_stroke_count":         true,
 	"distance_downhill_snow_sports": true,
+	"time_in_daylight":              true,
+	"insulin_delivery":              true,
+	"number_of_times_fallen":        true,
+	"inhaler_usage":                 true,
 	// Daily training volume: a week's figure is the sum of its days, not their
 	// average.
 	TrainingTonnageMetric: true,

@@ -14,6 +14,8 @@ var cumulativeMetrics = []string{
 	"distance_swimming", "distance_wheelchair", "flights_climbed",
 	"apple_move_time", "apple_stand_time", "push_count",
 	"swimming_stroke_count", "distance_downhill_snow_sports",
+	"time_in_daylight", "insulin_delivery", "number_of_times_fallen",
+	"inhaler_usage",
 }
 
 func (h *handlers) dailySummary(ctx context.Context, req mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
