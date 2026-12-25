@@ -33,7 +33,7 @@ func integrationDB(t *testing.T) (*storage.DB, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := storage.RunMigrations(dsn, migrations); err != nil {
+	if _, err := storage.RunMigrations(dsn, migrations); err != nil {
 		t.Fatalf("running migrations: %v", err)
 	}
 	ctx := context.Background()

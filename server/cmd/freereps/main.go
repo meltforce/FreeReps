@@ -68,17 +68,24 @@ func main() {
 	// Run migrations (skip in MCP stdio mode — DB is managed by the server)
 	dsn := cfg.Database.DSN()
 	if !*mcpMode {
-		if err := storage.RunMigrations(dsn, "migrations"); err != nil {
+		schema, err := storage.RunMigrations(dsn, "migrations")
+		if err != nil {
 			log.Error("migration failed", "error", err)
 			os.Exit(1)
 		}
 		// pkg/auth keeps its own version table and migrates with or without
 		// an auth: block, so switching login on needs no extra step.
-		if err := auth.RunMigrations(dsn); err != nil {
+		authSchema, err := auth.Migrate(dsn)
+		if err != nil {
 			log.Error("auth migration failed", "error", err)
 			os.Exit(1)
 		}
-		log.Info("migrations applied")
+		if schema.Ahead || authSchema.Ahead {
+			log.Warn("the database schema is newer than this build; expected after a rollback",
+				"schema", schema.Version, "known", schema.Latest,
+				"auth_schema", authSchema.Version, "auth_known", authSchema.Latest)
+		}
+		log.Info("migrations applied", "schema", schema.Version, "auth_schema", authSchema.Version)
 	}
 
 	if *migrateOnly {

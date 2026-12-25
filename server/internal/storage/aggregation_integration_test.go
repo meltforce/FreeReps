@@ -35,7 +35,7 @@ func aggTestDB(t *testing.T) *DB {
 	if err != nil {
 		t.Fatalf("resolving migrations path: %v", err)
 	}
-	if err := RunMigrations(dsn, migrations); err != nil {
+	if _, err := RunMigrations(dsn, migrations); err != nil {
 		t.Fatalf("running migrations: %v", err)
 	}
 

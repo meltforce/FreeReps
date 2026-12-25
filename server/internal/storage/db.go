@@ -3,13 +3,12 @@ package storage
 import (
 	"context"
 	"fmt"
+	"os"
 	"sync"
 	"time"
 
-	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/meltforce/meltkit/pkg/db"
 )
 
 // DB wraps a pgxpool.Pool and provides repository methods.
@@ -78,16 +77,10 @@ func (db *DB) Close() {
 	db.Pool.Close()
 }
 
-// RunMigrations applies all pending migrations from the given directory.
-func RunMigrations(dsn, migrationsPath string) error {
-	m, err := migrate.New("file://"+migrationsPath, dsn)
-	if err != nil {
-		return fmt.Errorf("creating migrator: %w", err)
-	}
-	defer func() { _, _ = m.Close() }()
-
-	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
-		return fmt.Errorf("running migrations: %w", err)
-	}
-	return nil
+// RunMigrations applies all pending migrations from the given directory. A
+// database above the last of them is left alone and reported as Ahead: that is
+// the state after an image rollback, and refusing it would keep the previous
+// image from starting. Migrations are additive for that reason.
+func RunMigrations(dsn, migrationsPath string) (db.Migration, error) {
+	return db.Migrate(dsn, os.DirFS(migrationsPath))
 }

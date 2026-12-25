@@ -37,7 +37,7 @@ func sleepTestDB(t *testing.T) *storage.DB {
 	if err != nil {
 		t.Fatalf("resolving migrations path: %v", err)
 	}
-	if err := storage.RunMigrations(dsn, migrations); err != nil {
+	if _, err := storage.RunMigrations(dsn, migrations); err != nil {
 		t.Fatalf("running migrations: %v", err)
 	}
 
