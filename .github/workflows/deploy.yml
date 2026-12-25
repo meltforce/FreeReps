@@ -79,7 +79,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: server/web/package-lock.json
-      - uses: golangci/golangci-lint-action@v9.3.0
+      - uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
           install-only: true
