@@ -94,7 +94,7 @@ var staleConditions = []staleCondition{
 // post to /api/v1/ingest. They are not polled by this server: the iPhone posts
 // when its client runs, so the condition is silence rather than a failed run.
 //
-// The rules take the newest run across both. Counting `hae_rest` alone fired
+// The metric rule takes the newest run across both. Counting `hae_rest` alone fired
 // both Apple conditions on 2026-09-26 while the iOS app was delivering workouts
 // and heart-rate samples through 17:00Z: Health Auto Export had gone quiet, and
 // the data had not.
@@ -388,22 +388,32 @@ func (w *Watcher) checkAppleIngest(ctx context.Context, st storage.AlertSettings
 	return w.report(ctx, st, MonitorAppleIngest, ServiceNames[MonitorAppleIngest], firing, msg)
 }
 
-// checkAppleWorkouts fires when the workout automation has posted nothing for
-// longer than AppleSilence.
+// checkAppleWorkouts fires when Health Auto Export's workout automation has
+// posted nothing for longer than AppleSilence.
 //
-// It counts deliveries where checkAppleIngest counts stored rows, and the two
-// are right for opposite reasons. Metric samples accrue continuously, so an
-// absence of newly stored rows means the phone stopped producing them. Workouts
-// are sporadic and the export resends a fixed window, so most deliveries store
-// nothing and a stored-row rule would fire through every quiet week. What is
-// observable here is whether the automation still posts.
+// It counts deliveries where checkAppleIngest counts stored rows: the
+// automation resends a fixed window, so most deliveries store nothing, and what
+// is observable is whether it still posts.
+//
+// The iOS app sends a workout only when there is a new one, so its silence means
+// rest days. The rule therefore ends once the app has stored a metric after the
+// automation's last workout; checkAppleIngest covers the app.
 func (w *Watcher) checkAppleWorkouts(ctx context.Context, st storage.AlertSettings) error {
-	last, ok, err := latestAcross(ctx, w.store.LastWorkoutDeliveryAt)
+	last, ok, err := w.store.LastWorkoutDeliveryAt(ctx, "hae_rest")
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return nil
+	}
+	app, ok, err := w.store.LastStoredMetricRunAt(ctx, "freereps_ios")
+	if err != nil {
+		return err
+	}
+	if ok && app.After(last) {
+		// Reported rather than skipped, so a condition that was firing clears.
+		return w.report(ctx, st, MonitorAppleWorkouts, ServiceNames[MonitorAppleWorkouts], false,
+			"the iOS app delivers workouts only when there are new ones")
 	}
 
 	silence := time.Since(last)

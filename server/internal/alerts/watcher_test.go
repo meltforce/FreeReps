@@ -527,6 +527,31 @@ func TestAppleIOSAppCountsAsDelivery(t *testing.T) {
 	}
 }
 
+// TestRestDaysWithTheIOSAppStaySilent covers the false alerts the app caused: it
+// posts a workout only when there is a new one, so a rest of longer than the
+// threshold read as a stopped automation. A condition already firing has to clear.
+func TestRestDaysWithTheIOSAppStaySilent(t *testing.T) {
+	for _, firing := range []bool{false, true} {
+		store := newFakeStore()
+		store.lastWork["hae_rest"] = time.Now().Add(-90 * 24 * time.Hour)
+		store.lastWork["freereps_ios"] = time.Now().Add(-5 * 24 * time.Hour)
+		store.last["freereps_ios"] = time.Now().Add(-time.Hour)
+		if firing {
+			store.state[MonitorAppleWorkouts] = storage.AlertState{Firing: true, Known: true}
+		}
+		rec := &recorder{}
+		testWatcher(store, rec).Check(context.Background())
+		for _, p := range rec.sent {
+			if p.MonitorID == MonitorAppleWorkouts && p.Status == notify.StatusProblem {
+				t.Errorf("alerted on rest days: %q", p.Msg)
+			}
+		}
+		if store.state[MonitorAppleWorkouts].Firing {
+			t.Error("the condition is still firing")
+		}
+	}
+}
+
 // staleStatus runs one cycle and returns the status sent for monitorID, or -1
 // when nothing was sent for it.
 func staleStatus(t *testing.T, store *fakeStore, monitorID int) int {

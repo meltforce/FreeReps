@@ -81,7 +81,7 @@ alerts:
   hostname: "freereps"
   check_interval: "5m"
   failure_threshold: 3   # consecutive failed runs of one source for one user
-  apple_silence: "36h"   # no Health Auto Export delivery for this long
+  apple_silence: "36h"   # no Apple Health data stored for this long
 
 # Which source wins when two of them cover the same measurement. Named entries
 # match by prefix; "" is the empty source Health Auto Export writes.
