@@ -115,12 +115,6 @@ func main() {
 
 	// Derive sleep sessions from stages. Every derived session is recomputed,
 	// so a restart also applies a changed derivation to the stored nights.
-	//
-	// After the seed, not before it: the seed writes sleep stages, and a
-	// backfill that ran first leaves a fresh demo database without the
-	// sleep_analysis metric until the next start. The front page then shows
-	// three hero numbers and an empty fourth cell. For a real deployment the
-	// order makes no difference, because nothing seeds.
 	if err := db.BackfillSleepSessions(ctx, log); err != nil {
 		log.Warn("sleep session backfill failed", "error", err)
 	}

@@ -40,8 +40,8 @@ test("the front page shows values of the demo data", async ({ page }) => {
   await page.waitForLoadState("networkidle");
 });
 
-test("/correlations plots two metrics that share days", async ({ page }) => {
-  await page.goto("/correlations?x=resting_heart_rate&y=heart_rate_variability");
+test("/correlations plots its default metrics", async ({ page }) => {
+  await page.goto("/correlations");
   await expect(page.getByRole("heading", { name: "Correlations", exact: true, level: 1 })).toBeVisible();
   await expect(page.getByText(/^90 days · [1-9]\d* paired days$/)).toBeVisible();
   await expect(page.getByText("Not enough paired days to plot.")).toHaveCount(0);

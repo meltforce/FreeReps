@@ -54,6 +54,9 @@ func Seed(ctx context.Context, db *storage.DB, log *slog.Logger) error {
 			return fmt.Errorf("demo: insert sleep session: %w", err)
 		}
 	}
+	if _, err := db.InsertHealthMetrics(ctx, sleepDurationMetrics(sessions)); err != nil {
+		return fmt.Errorf("demo: insert sleep_analysis metrics: %w", err)
+	}
 	stagesInserted, err := db.InsertSleepStages(ctx, stages)
 	if err != nil {
 		return fmt.Errorf("demo: insert sleep stages: %w", err)
@@ -255,7 +258,26 @@ func generateHealthMetrics(rng *rand.Rand, start, end time.Time) []models.Health
 	return rows
 }
 
-// generateSleep creates sleep sessions and stage breakdowns for each night.
+// sleepDurationMetrics returns the sleep_analysis metric of each session, at
+// noon UTC of its date as the health provider writes it. The backfill writes
+// the metric only next to sessions it derives itself, not next to these.
+func sleepDurationMetrics(sessions []models.SleepSessionRow) []models.HealthMetricRow {
+	rows := make([]models.HealthMetricRow, 0, len(sessions))
+	for _, s := range sessions {
+		rows = append(rows, models.HealthMetricRow{
+			Time:       s.Date.Add(12 * time.Hour),
+			UserID:     userID,
+			MetricName: "sleep_analysis",
+			Source:     source,
+			Units:      "hr",
+			Qty:        floatPtr(s.TotalSleep),
+		})
+	}
+	return rows
+}
+
+// generateSleep creates sleep sessions and stage breakdowns for each night. A
+// session is dated by the day it ends on, as the ingest dates it.
 func generateSleep(rng *rand.Rand, start, end time.Time) ([]models.SleepSessionRow, []models.SleepStageRow) {
 	var sessions []models.SleepSessionRow
 	var stages []models.SleepStageRow
@@ -287,14 +309,9 @@ func generateSleep(rng *rand.Rand, start, end time.Time) ([]models.SleepSessionR
 		coreHours := totalHours * corePct
 		asleepHours := deepHours + remHours + coreHours
 
-		sessionDate := d
-		if bedHour >= 24 {
-			sessionDate = d.AddDate(0, 0, 1)
-		}
-
 		sessions = append(sessions, models.SleepSessionRow{
 			UserID:     userID,
-			Date:       sessionDate,
+			Date:       wakeTime.Truncate(24 * time.Hour),
 			TotalSleep: totalHours,
 			Asleep:     asleepHours,
 			Core:       coreHours,

@@ -53,7 +53,7 @@ http_checks() {
     'any(.metrics[]; .metric_name == "weight_body_mass" and .unit == "kg" and .latest > 40 and .latest < 150)' \
     "/api/v1/metrics/latest serves body mass in kg"
   expect_json "$base/api/v1/metrics/latest" 'any(.metrics[]; .metric_name == "sleep_analysis" and .latest > 3)' \
-    "/api/v1/metrics/latest serves the derived sleep duration"
+    "/api/v1/metrics/latest serves the sleep duration"
   expect_json "$base/api/v1/sleep" '(.sessions | length) >= 1 and all(.sessions[]; .TotalSleep > 0)' \
     "/api/v1/sleep lists sessions"
   expect_json "$base/api/v1/workouts" 'length >= 1 and all(.[]; .DurationSec > 0)' "/api/v1/workouts lists workouts"
