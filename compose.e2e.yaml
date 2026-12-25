@@ -1,0 +1,33 @@
+# End-to-end environment for scripts/e2e: a built image against TimescaleDB,
+# without Tailscale and without an auth block, so every request is user 1,
+# with 90 days of demo data. Production compose lives in the homelab repo.
+services:
+  app:
+    image: ${E2E_IMAGE:?E2E_IMAGE must be set}
+    pull_policy: never
+    environment:
+      FREEREPS_DB_HOST: db
+      FREEREPS_DB_PORT: "5432"
+      FREEREPS_DB_NAME: freereps_e2e
+      FREEREPS_DB_USER: freereps
+      FREEREPS_DB_PASSWORD: freereps
+      FREEREPS_DEMO: "true"
+    volumes:
+      - ./e2e/freereps.yaml:/app/config.yaml:ro
+    ports:
+      - "127.0.0.1::8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: timescale/timescaledb:2.32.3-pg16
+    environment:
+      POSTGRES_USER: freereps
+      POSTGRES_PASSWORD: freereps
+      POSTGRES_DB: freereps_e2e
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "freereps", "-d", "freereps_e2e"]
+      interval: 2s
+      timeout: 2s
+      retries: 60

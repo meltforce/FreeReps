@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# go vet, golangci-lint, govulncheck, the migration rules, the tests of the
+# shell scripts, and the frontend type check and build.
+#
+# golangci-lint is the build scripts/setup made for this module's go, or the
+# one golangci-lint-action puts on PATH in CI. LINT_BASE_REF is the ref new
+# migrations are compared with (default origin/main).
+#
+#   scripts/lint
+set -euo pipefail
+# shellcheck source=scripts/lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+ensure_web_dist
+
+step "go vet"
+(cd server && go vet -tags integration ./...)
+
+step "golangci-lint"
+golangci_lint="$(golangci_lint_dir)/golangci-lint"
+if [[ ! -x "$golangci_lint" ]] && ! golangci_lint=$(command -v golangci-lint); then
+  echo "golangci-lint is not built for $(cd server && go env GOVERSION); run scripts/setup" >&2
+  exit 1
+fi
+(cd server && "$golangci_lint" run ./...)
+
+step "govulncheck"
+if command -v govulncheck >/dev/null 2>&1; then
+  (cd server && govulncheck ./...)
+else
+  (cd server && go run golang.org/x/vuln/cmd/govulncheck@latest ./...)
+fi
+
+step "migrations"
+scripts/check-migrations.sh "${LINT_BASE_REF:-origin/main}"
+
+step "script tests"
+scripts/check-migrations_test.sh
+scripts/resolve-sha_test.sh
+scripts/renovate-only_test.sh
+
+step "frontend type check and build"
+ensure_npm_deps
+(cd server/web && npm run build)
+
+echo
+echo "lint ok"

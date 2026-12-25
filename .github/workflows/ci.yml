@@ -1,0 +1,100 @@
+# Required checks test, lint, e2e. They run on the PR head commit, so the
+# result describes exactly what the session pushed. Each job calls one entry
+# script; the setup actions only provide the toolchain.
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: timescale/timescaledb:2.32.3-pg16
+        env:
+          POSTGRES_USER: freereps
+          POSTGRES_PASSWORD: freereps
+          POSTGRES_DB: freereps_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U freereps -d freereps_test"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 60
+    env:
+      FREEREPS_TEST_DSN: postgres://freereps:freereps@localhost:5432/freereps_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: server/web/package-lock.json
+      - run: scripts/test
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: server/web/package-lock.json
+      # The prebuilt binary; go install spends about two minutes compiling it.
+      # The version matches GOLANGCI_LINT_VERSION in scripts/lib/common.sh.
+      - uses: golangci/golangci-lint-action@v9.3.0
+        with:
+          version: v2.16.0
+          install-only: true
+      - run: scripts/lint
+        env:
+          LINT_BASE_REF: origin/${{ github.base_ref }}
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: scripts/e2e
+        env:
+          BUILD_SHA: ${{ github.event.pull_request.head.sha }}
+          E2E_BASE_REF: origin/${{ github.base_ref }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ github.event.pull_request.head.sha }}
+          path: |
+            e2e/test-results/
+            e2e/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14

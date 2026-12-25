@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# End-to-end checks against a running FreeReps with the demo data.
+#
+# With E2E_BASE_URL set, the HTTP checks and the Playwright tests in e2e/ run
+# against that instance.
+#
+# Otherwise the script builds the production image of the working tree as
+# freereps-local:<BUILD_SHA> and runs the upgrade test with compose.e2e.yaml:
+#
+#   1. the image of the base (E2E_BASE_REF, default origin/main) on an empty
+#      database, which seeds the demo data;
+#   2. the new image on that database: /healthz reports BUILD_SHA inside the
+#      container and on the published port, no row is lost, the HTTP checks
+#      and the Playwright tests pass;
+#   3. the base image again on the migrated schema, because a rollback resets
+#      only the image.
+#
+# E2E_UPGRADE=0 skips steps 1 and 3.
+#
+# E2E_NATIVE=1 is for a machine that cannot build the image (a cloud session:
+# docker build fails on the egress proxy's certificate). It builds the
+# frontend and the binary, starts them against compose.test.yaml with the demo
+# data and runs the same checks without the upgrade test; CI runs that.
+#
+#   BUILD_SHA=<sha> scripts/e2e     (default: git rev-parse HEAD)
+set -euo pipefail
+# shellcheck source=scripts/lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# get <url> -> body on stdout; fails on a non-2xx answer.
+get() { curl -fsS --max-time 20 "$1"; }
+
+# expect_json <url> <jq filter> <description>: the filter must yield true.
+expect_json() {
+  local body
+  body=$(get "$1") || fail "GET $1"
+  jq -e "$2" >/dev/null <<<"$body" || fail "$3 (GET $1: $(head -c 400 <<<"$body"))"
+  echo "ok   $3"
+}
+
+http_checks() {
+  local base=${1%/} id
+  expect_json "$base/api/v1/version" '.server == "freereps"' "/api/v1/version identifies the server"
+  expect_json "$base/api/v1/me" '.login == "local" and .auth_enabled == false' "/api/v1/me is the local user"
+  expect_json "$base/api/v1/stats" \
+    '.total_metric_rows > 10000 and .total_workouts >= 30 and .total_sleep_nights >= 80 and .total_sets > 100' \
+    "/api/v1/stats counts the demo data"
+  # The upgrade test compares these units across images: a migration that
+  # rescales stored values shows here.
+  expect_json "$base/api/v1/metrics/latest" \
+    'any(.metrics[]; .metric_name == "weight_body_mass" and .unit == "kg" and .latest > 40 and .latest < 150)' \
+    "/api/v1/metrics/latest serves body mass in kg"
+  expect_json "$base/api/v1/metrics/latest" 'any(.metrics[]; .metric_name == "sleep_analysis" and .latest > 3)' \
+    "/api/v1/metrics/latest serves the derived sleep duration"
+  expect_json "$base/api/v1/sleep" '(.sessions | length) >= 1 and all(.sessions[]; .TotalSleep > 0)' \
+    "/api/v1/sleep lists sessions"
+  expect_json "$base/api/v1/workouts" 'length >= 1 and all(.[]; .DurationSec > 0)' "/api/v1/workouts lists workouts"
+  id=$(get "$base/api/v1/workouts" | jq -r '.[0].ID')
+  get "$base/api/v1/workouts/$id" >/dev/null || fail "GET /api/v1/workouts/$id"
+  echo "ok   /api/v1/workouts/{id} serves one workout"
+  get "$base/" | grep -q '<div id="root">' || fail "GET / does not serve the frontend"
+  echo "ok   / serves the frontend"
+}
+
+# browser_tests <base url>: the Playwright tests in e2e/. On failure the
+# traces and screenshots are in e2e/test-results.
+browser_tests() {
+  step "browser tests (e2e/)"
+  ensure_playwright
+  E2E_BASE_URL="${1%/}" playwright test
+}
+
+if [[ -n "${E2E_BASE_URL:-}" ]]; then
+  http_checks "$E2E_BASE_URL"
+  browser_tests "$E2E_BASE_URL"
+  echo
+  echo "e2e ok: ${E2E_BASE_URL}"
+  exit 0
+fi
+
+export BUILD_SHA="${BUILD_SHA:-$(git rev-parse HEAD)}"
+
+if [[ "${E2E_NATIVE:-0}" == 1 ]]; then
+  tmp=$(mktemp -d)
+  db=(docker compose --progress quiet -f compose.test.yaml -p "freereps-e2e-native-$$")
+  app_pid=""
+  # shellcheck disable=SC2329 # invoked by the EXIT trap
+  native_cleanup() {
+    local status=$?
+    if [[ -n "$app_pid" ]]; then
+      kill "$app_pid" 2>/dev/null || true
+      wait "$app_pid" 2>/dev/null || true
+    fi
+    if [[ $status -ne 0 && -f "$tmp/freereps.log" ]]; then
+      tail -n 80 "$tmp/freereps.log" >&2
+    fi
+    "${db[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+    rm -rf "$tmp"
+    exit "$status"
+  }
+  trap native_cleanup EXIT
+
+  step "starting the database (compose.test.yaml)"
+  "${db[@]}" up -d --wait --quiet-pull
+  db_addr=$("${db[@]}" port db 5432)
+
+  step "building the frontend and the binary"
+  ensure_npm_deps
+  (cd server/web && npm run build) >/dev/null
+  (cd server && go build -ldflags "-X main.BuildSHA=${BUILD_SHA}" -o "$tmp/freereps" ./cmd/freereps)
+  cp -r server/migrations "$tmp/"
+  port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+  sed -e "s/^  port: 8080$/  port: ${port}/" -e 's/"0.0.0.0"/"127.0.0.1"/' e2e/freereps.yaml >"$tmp/config.yaml"
+  base_url="http://127.0.0.1:${port}"
+
+  step "starting freereps on ${base_url}"
+  (
+    cd "$tmp" && FREEREPS_DB_HOST=127.0.0.1 FREEREPS_DB_PORT="${db_addr##*:}" FREEREPS_DB_NAME=freereps_test \
+      FREEREPS_DB_USER=freereps FREEREPS_DB_PASSWORD=freereps FREEREPS_DEMO=true exec ./freereps
+  ) >"$tmp/freereps.log" 2>&1 &
+  app_pid=$!
+  for _ in $(seq 1 120); do
+    curl -fsS --max-time 2 "$base_url/healthz" 2>/dev/null | grep -q "\"$BUILD_SHA\"" && break
+    kill -0 "$app_pid" 2>/dev/null || fail "freereps exited during startup"
+    sleep 1
+  done
+  expect_json "$base_url/healthz" ".sha == \"$BUILD_SHA\" and .status == \"ok\"" "/healthz reports ${BUILD_SHA:0:12}"
+  http_checks "$base_url"
+  browser_tests "$base_url"
+  echo
+  echo "e2e ok (native): ${BUILD_SHA}"
+  exit 0
+fi
+
+base_ref="${E2E_BASE_REF:-origin/main}"
+upgrade="${E2E_UPGRADE:-1}"
+compose=(docker compose --progress quiet -f compose.e2e.yaml -p "freereps-e2e-$$")
+
+# shellcheck disable=SC2329 # invoked by the EXIT trap
+cleanup() {
+  local status=$?
+  if [[ $status -ne 0 ]]; then
+    E2E_IMAGE=none "${compose[@]}" logs --no-color --tail 80 app >&2 || true
+  fi
+  E2E_IMAGE=none "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+  exit "$status"
+}
+trap cleanup EXIT
+
+# start <image> <sha>: (re)create the app container from <image> and wait up
+# to 120 s for /healthz on 127.0.0.1:8080 inside it to report <sha> - the
+# check pipeline-deploy makes. Then the published port answers the same.
+start() {
+  local image=$1 sha=$2 body=""
+  export E2E_IMAGE=$image
+  "${compose[@]}" up -d --force-recreate app >/dev/null
+  for _ in $(seq 1 120); do
+    body=$("${compose[@]}" exec -T app wget -qO- -T 5 http://127.0.0.1:8080/healthz 2>/dev/null || true)
+    [[ "$body" == *"\"$sha\""* ]] && break
+    sleep 1
+  done
+  [[ "$body" == *"\"$sha\""* ]] || fail "$image: /healthz on 127.0.0.1:8080 reported '${body}', expected ${sha}"
+  echo "ok   $image reports ${sha} on /healthz inside the container"
+  base_url="http://$("${compose[@]}" port app 8080)"
+  expect_json "$base_url/healthz" ".sha == \"$sha\" and .status == \"ok\"" "/healthz on the published port reports ${sha:0:12}"
+}
+
+# metric_rows <base url>: the stored metric rows.
+metric_rows() { get "$1/api/v1/stats" | jq -r '.total_metric_rows'; }
+
+if [[ "$upgrade" == 1 ]]; then
+  base_sha=$(git rev-parse "${base_ref}^{commit}")
+  step "building base image ${base_ref} (${base_sha:0:12})"
+  git archive --format=tar "${base_sha}:server" |
+    docker build -q --build-arg "BUILD_SHA=${base_sha}" -t "freereps-local:base-${base_sha}" - >/dev/null
+fi
+
+step "building freereps-local:${BUILD_SHA}"
+docker build -q --build-arg "BUILD_SHA=${BUILD_SHA}" -t "freereps-local:${BUILD_SHA}" server >/dev/null
+
+rows=0
+if [[ "$upgrade" == 1 ]]; then
+  step "1. base image on an empty database"
+  start "freereps-local:base-${base_sha}" "$base_sha"
+  rows=$(metric_rows "$base_url")
+fi
+
+step "2. new image"
+start "freereps-local:${BUILD_SHA}" "$BUILD_SHA"
+(( $(metric_rows "$base_url") >= rows )) || fail "the new image serves fewer metric rows than the base (${rows})"
+http_checks "$base_url"
+browser_tests "$base_url"
+
+if [[ "$upgrade" == 1 ]]; then
+  step "3. base image on the migrated schema"
+  start "freereps-local:base-${base_sha}" "$base_sha"
+  http_checks "$base_url"
+fi
+
+echo
+if [[ "$upgrade" == 1 ]]; then
+  echo "e2e ok: ${BUILD_SHA}, upgrade from and rollback to ${base_ref}"
+else
+  echo "e2e ok: ${BUILD_SHA}"
+fi

@@ -1,31 +1,71 @@
-name: iOS
+# Required check `ios`: the companion app compiles. It reports on every PR,
+# because a required check that a path filter leaves out stays pending and
+# blocks the merge; the macOS build itself runs only when the app or this
+# workflow changed.
+name: ios
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
   pull_request:
-    paths:
-      - "app/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          files=$(git diff --name-only "$BASE...HEAD" -- app .github/workflows/ios.yml)
+          echo "$files"
+          if [ -n "$files" ]; then app=true; else app=false; fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
   build:
-    runs-on: macos-15
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    # The deployment target is iOS 27, which needs the SDK of Xcode 27.
+    runs-on: xcode-27
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.3.app
-
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # No pipe behind xcodebuild: its exit code is the result. Behind
+      # `| xcpretty` this job was green with ** BUILD FAILED ** in its log.
       - name: Build
         run: |
-          xcodebuild build \
+          xcodebuild build -quiet \
             -project FreeReps.xcodeproj \
             -scheme FreeReps \
             -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcpretty
+            CODE_SIGNING_ALLOWED=NO
+
+  ios:
+    needs: [changes, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          APP: ${{ needs.changes.outputs.app }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "changes=$CHANGES app=$APP build=$BUILD"
+          [ "$CHANGES" = success ] || exit 1
+          if [ "$APP" = true ]; then [ "$BUILD" = success ]; else [ "$BUILD" = skipped ]; fi

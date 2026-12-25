@@ -9,13 +9,13 @@ build:
 	cd web && npm ci && npm run build
 	go build -o freereps ./cmd/freereps
 
-# Run all tests
+# Unit tests without a database
 test:
 	go test ./...
 
-# Run integration tests (requires running TimescaleDB)
+# Unit and integration tests; starts TimescaleDB in Docker
 test-integration:
-	go test -tags integration ./...
+	../scripts/test
 
 # Run database migrations up
 migrate-up:
@@ -25,7 +25,6 @@ migrate-up:
 migrate-down:
 	@echo "Use golang-migrate CLI: migrate -path migrations -database postgres://... down"
 
-# Lint. The wrapper pins the version CI uses and installs it when the local
-# binary differs — see tools/lint.sh.
+# The check CI runs, frontend build and script tests included.
 lint:
-	../tools/lint.sh
+	../scripts/lint

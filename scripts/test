@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Go tests with the race detector, the integration tests against TimescaleDB
+# included, and the frontend unit tests.
+#
+# The database comes from FREEREPS_TEST_DSN and must not be named `freereps`:
+# the tests delete rows and refuse that name. When it is unset, the script
+# starts compose.test.yaml and removes it afterwards; with CI=true an unset
+# variable fails the run instead, because the integration tests skip without
+# it and would report green.
+#
+# -p 1: the packages share the database, and TRUNCATE workout_sets in
+# internal/ingest/alpha empties the table under the opengym test.
+#
+#   scripts/test [go test flags/packages]     (default: ./..., from server/)
+set -euo pipefail
+# shellcheck source=scripts/lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+if [[ -z "${FREEREPS_TEST_DSN:-}" ]]; then
+  if is_ci; then
+    echo "scripts/test: FREEREPS_TEST_DSN is not set; CI must provide the test database" >&2
+    exit 1
+  fi
+  if ! docker info >/dev/null 2>&1; then
+    echo "scripts/test: FREEREPS_TEST_DSN is not set and Docker is not reachable." >&2
+    echo "Start Docker or point FREEREPS_TEST_DSN at a scratch TimescaleDB." >&2
+    exit 1
+  fi
+  compose=(docker compose -f compose.test.yaml -p "freereps-test-$$")
+  trap '"${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+  step "starting test database (compose.test.yaml)"
+  "${compose[@]}" up -d --wait --quiet-pull
+  addr=$("${compose[@]}" port db 5432)
+  export FREEREPS_TEST_DSN="postgres://freereps:freereps@${addr}/freereps_test?sslmode=disable"
+fi
+
+ensure_web_dist
+
+step "go test -race -tags integration"
+(cd server && go test -race -count=1 -p 1 -tags integration "${@:-./...}")
+
+step "frontend tests"
+ensure_npm_deps
+(cd server/web && npm test)
+
+echo
+echo "test ok"
