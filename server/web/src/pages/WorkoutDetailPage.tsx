@@ -8,7 +8,13 @@ import RouteMap from "../components/workouts/RouteMap";
 import WorkoutSets from "../components/workouts/WorkoutSets";
 import { getWorkoutDisplayName } from "../components/workouts/workoutNames";
 import { useIsDesktop } from "../hooks/useMediaQuery";
-import { distanceKm, formatDistance, formatDuration, formatNumber } from "../utils/format";
+import {
+  distanceKm,
+  energyKcal,
+  formatDistance,
+  formatDuration,
+  formatNumber,
+} from "../utils/format";
 
 export default function WorkoutDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -70,7 +76,7 @@ export default function WorkoutDetailPage() {
   if (w.ActiveEnergyBurned != null) {
     stats.push({
       label: "Active energy",
-      value: formatNumber(w.ActiveEnergyBurned),
+      value: formatNumber(energyKcal(w.ActiveEnergyBurned, w.ActiveEnergyUnits)),
       unit: "kcal",
     });
   }

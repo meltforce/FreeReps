@@ -16,12 +16,17 @@ import "github.com/claude/freereps/internal/models"
 //
 // This is deliberately not `metric_allowlist.display_unit`. That column names
 // the unit a value is *shown* in — `km` for `distance_walking_running`, whose
-// rows hold metres — so converting towards it would rescale correct data.
+// rows hold metres — and `display_multiplier` leads from this unit to that one.
+// Changing an entry here therefore needs a migration for the multiplier.
 var canonicalUnit = map[string]string{
 	"active_energy":              "kcal",
 	"basal_energy_burned":        "kcal",
 	"time_in_daylight":           "min",
 	"walking_heart_rate_average": "bpm",
+	"distance_walking_running":   "m",
+	"distance_cycling":           "m",
+	"distance_swimming":          "m",
+	"height":                     "m",
 }
 
 // unitFactor gives the factor from a delivered unit to the canonical one. A
@@ -34,6 +39,12 @@ var unitFactor = map[[2]string]float64{
 	{"min", "s"}:         60,
 	{"count/min", "bpm"}: 1,
 	{"bpm", "count/min"}: 1,
+	{"km", "m"}:          1000,
+	{"mi", "m"}:          1609.344,
+	{"yd", "m"}:          0.9144,
+	{"ft", "m"}:          0.3048,
+	{"in", "m"}:          0.0254,
+	{"cm", "m"}:          0.01,
 }
 
 // normalizeUnits rewrites a row into the canonical unit of its metric and

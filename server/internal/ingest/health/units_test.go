@@ -54,9 +54,43 @@ func TestNormalizeUnits(t *testing.T) {
 		},
 		{
 			name:      "a metric without a canonical unit is left alone",
+			row:       models.HealthMetricRow{MetricName: "running_vertical_oscillation", Units: "cm", Qty: f(8.5)},
+			wantQty:   8.5,
+			wantUnits: "cm",
+		},
+		{
+			name:      "a distance in metres is left alone",
 			row:       models.HealthMetricRow{MetricName: "distance_walking_running", Units: "m", Qty: f(8544.2)},
 			wantQty:   8544.2,
 			wantUnits: "m",
+		},
+		{
+			name:      "kilometres become metres",
+			row:       models.HealthMetricRow{MetricName: "distance_walking_running", Units: "km", Qty: f(8.5442)},
+			wantQty:   8544.2,
+			wantUnits: "m",
+			converted: true,
+		},
+		{
+			name:      "miles become metres",
+			row:       models.HealthMetricRow{MetricName: "distance_cycling", Units: "mi", Qty: f(10)},
+			wantQty:   16093.44,
+			wantUnits: "m",
+			converted: true,
+		},
+		{
+			name:      "yards become metres",
+			row:       models.HealthMetricRow{MetricName: "distance_swimming", Units: "yd", Qty: f(25)},
+			wantQty:   22.86,
+			wantUnits: "m",
+			converted: true,
+		},
+		{
+			name:      "height in centimetres becomes metres",
+			row:       models.HealthMetricRow{MetricName: "height", Units: "cm", Qty: f(180)},
+			wantQty:   1.8,
+			wantUnits: "m",
+			converted: true,
 		},
 		{
 			name:      "an unknown unit is stored as delivered and reported",

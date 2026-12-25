@@ -16,6 +16,7 @@ import {
   formatDuration,
   formatDistance,
   distanceKm,
+  energyKcal,
   formatNumber,
   formatShortDate,
 } from "../utils/format";
@@ -412,8 +413,8 @@ function WorkoutTable({
                     color: "var(--color-neutral-700)",
                   }}
                 >
-                  {energyKcal(w) != null
-                    ? `${formatNumber(energyKcal(w)!)} kcal`
+                  {workoutEnergyKcal(w) != null
+                    ? `${formatNumber(workoutEnergyKcal(w)!)} kcal`
                     : "—"}
                 </td>
                 <td
@@ -508,8 +509,8 @@ function WorkoutCards({
                   }}
                 >
                   {w.AvgHeartRate ? `${formatNumber(w.AvgHeartRate)} bpm` : ""}
-                  {energyKcal(w) != null
-                    ? ` · ${formatNumber(energyKcal(w)!)} kcal`
+                  {workoutEnergyKcal(w) != null
+                    ? ` · ${formatNumber(workoutEnergyKcal(w)!)} kcal`
                     : ""}
                 </span>
               </div>
@@ -621,12 +622,10 @@ function SummaryCell({
   );
 }
 
-/** Apple Health reports energy in kJ from some sources; kcal is what the UI states. */
-function energyKcal(w: Workout): number | null {
+function workoutEnergyKcal(w: Workout): number | null {
   const value = w.ActiveEnergyBurned ?? w.TotalEnergy;
   if (value == null) return null;
-  const units = w.ActiveEnergyUnits || w.TotalEnergyUnits;
-  return units === "kJ" ? value / 4.184 : value;
+  return energyKcal(value, w.ActiveEnergyUnits || w.TotalEnergyUnits);
 }
 
 /** Only what the title does not already say. */
@@ -658,7 +657,7 @@ function summarize(workouts: Workout[]) {
 
   for (const w of workouts) {
     totalSeconds += w.DurationSec;
-    const kcal = energyKcal(w);
+    const kcal = workoutEnergyKcal(w);
     if (kcal != null) energy += kcal;
     if (w.AvgHeartRate) {
       hrSum += w.AvgHeartRate;

@@ -76,6 +76,16 @@ export function distanceKm(
   }
 }
 
+/**
+ * Energy in kilocalories, whatever unit the source reported.
+ *
+ * Health Auto Export delivers workout energy in kJ or kcal depending on its
+ * settings, so a raw value under a fixed "kcal" label is 4.184 times too high.
+ */
+export function energyKcal(value: number, units: string | null | undefined): number {
+  return units === "kJ" ? value / 4.184 : value;
+}
+
 /** "2.63 km", or "—" when the session carries no distance. */
 export function formatDistance(
   value: number | null | undefined,
