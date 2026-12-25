@@ -38,7 +38,6 @@ input/
 
 # Claude Code local config
 .claude/settings.local.json
-.claude/skills/
 .claude/agents/
 mcp-test/
 
@@ -71,3 +70,6 @@ Pods/
 *.ipa
 *.dSYM.zip
 *.dSYM
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/

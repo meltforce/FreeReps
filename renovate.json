@@ -1,18 +1,35 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Headless Renovate (no PR workflow; preset: homelab/default.json). It watches server/go.mod, server/web/package.json, the Dockerfile's base images and the workflow's actions. The iOS app under app/ is not built by the CI, so a bump there would land untested; it is excluded.",
+  "description": "Renovate on GitHub (Mend app) with the shared preset; below only what FreeReps adds to it. The iOS app has no dependency a manager reads; app/ is excluded so that stays so.",
   "extends": [
-    "local>meltforce.net/homelab"
+    "github>meltforce/renovate-config"
   ],
   "postUpdateOptions": [
     "gomodTidy"
   ],
   "ignorePaths": [
-    "app/**"
+    "app/**",
+    "**/node_modules/**"
+  ],
+  "customManagers": [
+    {
+      "description": "golangci-lint is pinned for the prebuilt binary in ci.yml (and the weekly gate in deploy.yml) and for the go install by scripts/setup (GOLANGCI_LINT_VERSION in scripts/lib/common.sh). One dependency, so all pins move in one PR.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^scripts/lib/common\\.sh$/",
+        "/^\\.github/workflows/(ci|deploy)\\.yml$/"
+      ],
+      "matchStrings": [
+        "GOLANGCI_LINT_VERSION=(?<currentValue>v\\S+)",
+        "golangci-lint-action@\\S+\\s+with:\\s+version: (?<currentValue>v\\S+)"
+      ],
+      "depNameTemplate": "golangci/golangci-lint",
+      "datasourceTemplate": "github-releases"
+    }
   ],
   "packageRules": [
     {
-      "description": "A release is three days old before it is taken, so a broken release is usually withdrawn or fixed before it reaches main. Every bump lands on main and deploys through build-push-deploy; the undo is a revert of the commit.",
+      "description": "A release is three days old before it is taken, so a broken release is usually withdrawn or fixed before it reaches main; every merge under server/ deploys.",
       "matchUpdateTypes": [
         "minor",
         "patch",
@@ -22,7 +39,7 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "go.mod and go.sum are shared by every module update; one branch for all non-major updates writes them once instead of producing branches that conflict with each other. The go directive is excluded by the preset's own rule and moves alone.",
+      "description": "go.mod and go.sum are shared by every module update; one PR for all non-major updates.",
       "matchManagers": [
         "gomod"
       ],
@@ -32,24 +49,19 @@
         "pin",
         "digest"
       ],
-      "groupName": "go modules non-major",
       "matchDepTypes": [
         "require",
         "indirect"
-      ]
+      ],
+      "groupName": "go modules non-major"
     },
     {
-      "description": "Every npm dependency shares one package-lock.json; separate branches conflict with each other and stall (seen in nutrak on 2026-08-01). One branch for all non-major updates.",
-      "matchManagers": [
-        "npm"
+      "description": "The TimescaleDB image is pinned in compose.test.yaml, compose.e2e.yaml and the test services of ci.yml and deploy.yml to the version production runs. Production moves first, in the homelab repo; the update here is approved in the dashboard after that.",
+      "matchDepNames": [
+        "timescale/timescaledb"
       ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "pin",
-        "digest"
-      ],
-      "groupName": "npm non-major"
+      "groupName": "timescaledb",
+      "dependencyDashboardApproval": true
     }
   ]
 }

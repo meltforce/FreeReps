@@ -1,0 +1,21 @@
+# Test database for scripts/test when FREEREPS_TEST_DSN is unset, and for
+# E2E_NATIVE=1 scripts/e2e. Docker picks the host port; the scripts read it
+# back. The image is the one production pins in the homelab repo.
+services:
+  db:
+    image: timescale/timescaledb:2.32.3-pg16
+    environment:
+      POSTGRES_USER: freereps
+      POSTGRES_PASSWORD: freereps
+      POSTGRES_DB: freereps_test
+    ports:
+      - "127.0.0.1::5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    # -h 127.0.0.1: the init phase of the image listens on the socket only, so
+    # a check over the socket reports ready before the restart.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "freereps", "-d", "freereps_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
