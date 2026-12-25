@@ -67,10 +67,6 @@ type Server struct {
 	// screen's test message; the periodic checks run in the watcher's own
 	// goroutine.
 	alerts *alerts.Watcher
-
-	// HAE TCP import state (only one import at a time)
-	importMu     sync.Mutex
-	activeImport *haeImportState
 }
 
 // SetOura configures the Oura integration components.
@@ -364,13 +360,6 @@ func (s *Server) routes() {
 			r.Post("/sync", s.handleOpenGymSync)
 			r.Delete("/disconnect", s.handleOpenGymDisconnect)
 		})
-
-		// HAE TCP import
-		r.Post("/api/v1/import/hae-tcp/check", s.handleCheckHAE)
-		r.Post("/api/v1/import/hae-tcp", s.handleStartHAEImport)
-		r.Delete("/api/v1/import/hae-tcp", s.handleCancelHAEImport)
-		r.Get("/api/v1/import/hae-tcp/status", s.handleHAEImportStatus)
-		r.Get("/api/v1/import/hae-tcp/events", s.handleHAEImportEvents)
 	})
 }
 

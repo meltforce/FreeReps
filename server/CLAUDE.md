@@ -2,7 +2,7 @@
 
 ## Wire formats
 
-**`specs/` is the source of truth for wire formats** — `hae-export-format.md`,
+**`specs/` is the source of truth for wire formats** —
 `hae-rest-api.md`, `alpha-progression.md`, `hevy-api.md`, `withings-api.md`,
 `opengym-api.md`,
 `database-schema.md`. Read the spec before changing an ingest path. *Why:* the
@@ -13,7 +13,6 @@ and a mismatch surfaces as silently dropped rows rather than an error (see
 Upstream references not reproduced in `specs/`:
 
 - [Health Auto Export — export formats](https://help.healthyapps.dev/en/health-auto-export/export-format/)
-- [Health Auto Export — server connection (TCP/MCP)](https://help.healthyapps.dev/en/health-auto-export/automations/server-connection/)
 - [HealthyApps reference server](https://github.com/HealthyApps/health-auto-export-server) — the Grafana-based implementation this project's ingest was checked against
 
 ## Querying the deployed database

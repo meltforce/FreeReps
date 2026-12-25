@@ -4,7 +4,7 @@ on:
   push:
     tags:
       - '[0-9]+.[0-9]+*'
-  # A manual run is always a rehearsal: it builds the image and both binaries,
+  # A manual run is always a rehearsal: it builds the image
   # and signs in to Docker Hub so the credentials are exercised, but it pushes
   # nothing and creates no release. There is no input to turn that off, so a
   # manual run cannot publish by mistake — publishing happens on a tag.
@@ -46,56 +46,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  binaries:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - goos: darwin
-            goarch: arm64
-          - goos: darwin
-            goarch: amd64
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: server/go.mod
-          # Without this the action looks for the checksums at the repository
-          # root, reports "Dependencies file is not found" and skips the module
-          # cache, so every run downloads the dependencies again.
-          cache-dependency-path: server/go.sum
-
-      - name: Build freereps-upload
-        env:
-          CGO_ENABLED: "0"
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-        working-directory: server
-        run: |
-          go build \
-            -ldflags "-X main.Version=${GITHUB_REF_NAME}" \
-            -o freereps-upload-${{ matrix.goos }}-${{ matrix.goarch }} \
-            ./cmd/freereps-upload
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: freereps-upload-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: server/freereps-upload-${{ matrix.goos }}-${{ matrix.goarch }}
-
   release:
-    needs: [docker, binaries]
+    needs: docker
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-          merge-multiple: true
 
       # The notes of a version are written by hand into
       # .github/release-notes/<tag>.md; a tag without that file gets the setup
@@ -109,6 +67,4 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
-          files: |
-            artifacts/freereps-upload-*
           body_path: body.md

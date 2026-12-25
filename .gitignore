@@ -1,6 +1,5 @@
 # Server binaries
 server/freereps
-server/freereps-upload
 server/freereps-import
 server/freereps-*
 *.exe

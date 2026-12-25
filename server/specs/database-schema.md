@@ -36,8 +36,8 @@ CREATE UNIQUE INDEX idx_health_metrics_dedup
 ```
 
 `client` names the ingest client of an Apple Health row: `freereps_ios` for
-the iOS app, `hae` for every other Health Auto Export path (REST automation, TCP
-import, uploaded export), `''` for Oura, Withings, derived rows and every row
+the iOS app, `hae` for Health Auto Export (REST automation, uploaded export and,
+until 2026-12-25, TCP import), `''` for Oura, Withings, derived rows and every row
 stored before migration `000036`. Both Apple Health clients write
 `source = ''`, so `client` is what tells their rows apart. Queries resolve one
 winner per partition by source priority first and then by client

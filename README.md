@@ -87,13 +87,9 @@ Other apps compute scores but are closed-source, subscription-based, and opaque.
 ```
   Apple Health ──┐
   (iPhone/Watch) │
-                 │  Health Auto Export
-                 │  ├─ REST automation  ──── HTTPS POST ───┐
-                 │  ├─ .hae in iCloud ──┐                  │
-                 │  └─ TCP/JSON-RPC ────┤ freereps-upload  │
-                 │                      └──── HTTPS POST ──┤
-                 │                                         │
-  FreeReps iOS app ───────────────────── HTTPS POST ───────┤
+                 ├─ FreeReps iOS app ─────── HTTPS POST ───┐
+                 └─ Health Auto Export ───── HTTPS POST ───┤
+                    (compatibility)                        │
   Alpha Progression CSV ──────── upload / POST /ingest/alpha┤
                                                            ▼
    Oura API v2    ←── OAuth2, 30 min ───┐    ┌──────────────────────────────┐
@@ -153,7 +149,6 @@ frontend dependency versions in
 - **A way to reach and authenticate to the server**, one of the two in [Access](#access): [Tailscale](https://tailscale.com/) (the default; no passwords or API keys, access is controlled by your tailnet), or application login behind a reverse proxy that terminates TLS.
 - **An iPhone with Apple Health data**, sending it through the [FreeReps iOS app](#freereps-ios-app) or [Health Auto Export](#health-auto-export-ios).
 - **[mcp-proxy](https://github.com/sparfenyuk/mcp-proxy)** (optional) — Needed only by an MCP client that speaks stdio alone; it bridges stdio to the HTTP endpoint. Install with `brew install mcp-proxy` or `pip install mcp-proxy`.
-- **`lzfse`** (optional, macOS) — Required by `freereps-upload` for reading `.hae` files. `brew install lzfse`.
 
 ## Quick Start
 
@@ -196,8 +191,8 @@ address.
   first user with a Tailscale login is admin; `auth.initial_admin` names the
   admin of a fresh installation.
 - **Tokens.** **Settings → Account** creates tokens (`freereps_pat_…`), sent as
-  `Authorization: Bearer <token>`. Scope `api` is for the iOS app, Health Auto
-  Export and `freereps-upload`; scope `mcp` is for `/mcp`, which a browser
+  `Authorization: Bearer <token>`. Scope `api` is for the iOS app and Health
+  Auto Export; scope `mcp` is for `/mcp`, which a browser
   session does not satisfy.
 - **iOS app.** From app 2.3.0, **Sign In** in the app's settings opens the server's login in
   a browser sheet and receives a token of its own (scope `api`, named after
@@ -240,13 +235,7 @@ Later syncs send only what HealthKit added. The app identifies itself with
 ### Health Auto Export (iOS)
 
 [Health Auto Export](https://www.healthyapps.dev/apps/health-auto-export/) reads
-HealthKit on the iPhone and delivers it over three paths, which can be combined:
-
-| Path | What it is | Used for |
-|---|---|---|
-| **REST automation** | The app posts JSON to a URL on a schedule | Ongoing delivery — this is the default |
-| **TCP server connection** | The app answers JSON-RPC queries on the local network | Historical backfill, via `freereps-upload -hae-host` |
-| **`.hae` file export** | The app writes compressed files to iCloud Drive | Historical backfill, via `freereps-upload -path` |
+HealthKit on the iPhone and posts JSON to a URL on a schedule.
 
 **Setting up the REST automation:**
 
@@ -265,10 +254,8 @@ authenticates the request. With [application login](#access), add the header
 accepts is written down in
 [`server/specs/hae-rest-api.md`](server/specs/hae-rest-api.md).
 
-**Backfilling history:** a REST automation delivers from the moment it is set
-up. For everything before that, use `freereps-upload` in TCP mode against the
-app's server connection, or in file mode against an iCloud export — see
-[Upload Tool](#upload-tool-macos).
+A REST automation delivers from the moment it is set up. Older data comes from
+the FreeReps iOS app, which reads the history HealthKit holds.
 
 ### Oura Ring
 
@@ -639,8 +626,7 @@ curl -s "https://ntfy.example.com/freereps-alerts/json?poll=1&since=10m"
 
 ## Tools
 
-A server seeded with generated data, for a first look, and the CLI that
-backfills Apple Health history into a running instance.
+A server seeded with generated data, for a first look.
 
 ### Test server (demo mode)
 
@@ -679,67 +665,6 @@ The server will be available at `http://localhost:8080`. To tear down:
 docker compose down -v
 ```
 
-### Upload tool (macOS)
-
-`freereps-upload` is a client-side CLI tool that brings historical
-[Health Auto Export](https://www.healthyapps.dev/apps/health-auto-export/) data
-into FreeReps. It runs in two modes:
-
-- **File mode** (`-path`) reads the `.hae` files Health Auto Export writes to
-  iCloud Drive, converts them to the REST format and posts them to the server.
-- **TCP mode** (`-hae-host`) queries the app's own server connection over
-  JSON-RPC and walks a date range in chunks, so a backfill needs no file export
-  at all.
-
-**Install:**
-
-```bash
-curl -sSL https://raw.githubusercontent.com/meltforce/FreeReps/main/server/scripts/install-upload.sh | bash
-```
-
-**Usage:**
-
-```bash
-# First run — upload all historical data
-freereps-upload \
-  -server https://freereps.your-tailnet.ts.net \
-  -path ~/Library/Mobile\ Documents/com~apple~CloudDocs/Health\ Auto\ Export/AutoSync
-
-# Subsequent runs — only new/changed files are uploaded (resumable)
-freereps-upload \
-  -server https://freereps.your-tailnet.ts.net \
-  -path ~/Library/Mobile\ Documents/com~apple~CloudDocs/Health\ Auto\ Export/AutoSync
-```
-
-**Flags:**
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `-server` | (required) | FreeReps server URL |
-| `-path` | | Path to AutoSync directory (or parent) — file mode |
-| `-batch-size` | 2000 | Data points per metric payload (file mode) |
-| `-hae-host` | | IP address of the Health Auto Export TCP server — TCP mode |
-| `-hae-port` | 9000 | Port of the Health Auto Export TCP server |
-| `-start` | 1 year ago | Start date of the backfill, `yyyy-MM-dd` (TCP mode) |
-| `-end` | today | End date of the backfill, `yyyy-MM-dd` (TCP mode) |
-| `-chunk-days` | 1 | Days per query chunk (TCP mode) |
-| `-dry-run` | false | Parse and convert without sending |
-| `-version` | | Print version and exit |
-
-**Requirements:** `lzfse` must be installed for file mode (`brew install lzfse`).
-
-**Update / Uninstall:**
-
-```bash
-# Update to latest version
-curl -sSL https://raw.githubusercontent.com/meltforce/FreeReps/main/server/scripts/install-upload.sh | bash -s -- --update
-
-# Uninstall
-curl -sSL https://raw.githubusercontent.com/meltforce/FreeReps/main/server/scripts/install-upload.sh | bash -s -- --uninstall
-```
-
-**State tracking (file mode):** Upload progress is tracked in `~/.freereps-upload/state.db` (SQLite). Files are identified by path + size + SHA-256 hash, so changed files are re-uploaded and the tool is fully resumable.
-
 ## API Reference
 
 Every route below requires an authenticated caller ([Access](#access); a token
@@ -754,10 +679,6 @@ an identity, so a health check needs no credentials.
 | `/api/v1/sync-state` | GET | Where the calling client's stored data ends, per domain (see `server/specs/hae-rest-api.md`) |
 | `/api/v1/ingest/alpha` | POST | Ingest Alpha Progression CSV |
 | `/api/v1/import` | POST | Unified import (auto-detects format) |
-| `/api/v1/import/hae-tcp/check` | POST | Probe a Health Auto Export TCP server |
-| `/api/v1/import/hae-tcp` | POST/DELETE | Start or cancel a TCP backfill |
-| `/api/v1/import/hae-tcp/status` | GET | Progress of the running backfill |
-| `/api/v1/import/hae-tcp/events` | GET | Progress as a server-sent event stream |
 | `/api/v1/metrics/latest` | GET | Latest value per metric |
 | `/api/v1/metrics` | GET | Time-range metric query |
 | `/api/v1/metrics/stats` | GET | Metric statistics (avg, min, max, stddev) |

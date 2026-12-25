@@ -33,7 +33,7 @@ type clientKey struct{}
 
 // WithClient marks the ingest in ctx as coming from client. Without it the
 // provider assumes Health Auto Export, whose format every path here speaks:
-// the REST automation, the TCP import and uploaded export files.
+// the REST automation and uploaded export files.
 func WithClient(ctx context.Context, client string) context.Context {
 	return context.WithValue(ctx, clientKey{}, client)
 }
