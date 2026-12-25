@@ -19,6 +19,36 @@ is as recorded there; where the record named no alternative, none is claimed.
 
 ---
 
+## 2026-12-25 — The Health Auto Export importers are removed; its REST delivery stays, without further development
+
+**Decided:** 2026-12-25
+
+**Decision.** `freereps-upload` (`.hae` files and TCP), the server's TCP import
+and their release builds are removed. `/api/v1/ingest` keeps accepting Health
+Auto Export's REST payloads. No removal date is set, and no feature is added for
+that client.
+
+**Reasoning.** The importers were 3,127 lines of Go including tests, the only
+use of SQLite, and the only release binaries. The iOS app reads the history
+HealthKit holds, so the backfill has another route. The uploader also labelled a
+whole batch with the first unit it met. The last TCP import on the deployed
+instance ran on 2026-03-05.
+
+Removing REST as well would save an estimated 300 to 500 further lines, because
+the app uses the same endpoint and format. App versions before 2.1.0 send no
+`X-FreeReps-Client` header, so the server cannot tell them from Health Auto
+Export, and they are the last versions for devices below iOS 27. The client rank
+stays in either case: stored rows need it, and it also ranks a direct
+integration above its HealthKit copy.
+
+**Cost.** Export files whose samples HealthKit no longer holds, and types the app
+does not read, such as height, can no longer be backfilled.
+
+**Trigger to re-open.** REST compatibility blocks a change the iOS app's ingest
+needs.
+
+---
+
 ## 2026-11-05 — The openGym sync rewrites a workout only when its mapped rows change, and a refused workout fails the cycle
 
 **Decided:** 2026-11-05

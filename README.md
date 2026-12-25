@@ -147,7 +147,7 @@ frontend dependency versions in
 ## Prerequisites
 
 - **A way to reach and authenticate to the server**, one of the two in [Access](#access): [Tailscale](https://tailscale.com/) (the default; no passwords or API keys, access is controlled by your tailnet), or application login behind a reverse proxy that terminates TLS.
-- **An iPhone with Apple Health data**, sending it through the [FreeReps iOS app](#freereps-ios-app) or [Health Auto Export](#health-auto-export-ios).
+- **An iPhone with Apple Health data**, sending it through the [FreeReps iOS app](#freereps-ios-app) (iOS 27 or later). [Health Auto Export](#health-auto-export-ios) is accepted for compatibility.
 - **[mcp-proxy](https://github.com/sparfenyuk/mcp-proxy)** (optional) — Needed only by an MCP client that speaks stdio alone; it bridges stdio to the HTTP endpoint. Install with `brew install mcp-proxy` or `pip install mcp-proxy`.
 
 ## Quick Start
@@ -212,8 +212,8 @@ local development only.
 
 ## Data Sources
 
-Apple Health data reaches FreeReps through the FreeReps iOS app or through
-Health Auto Export. Both post to `/api/v1/ingest` and both write their rows
+Apple Health data reaches FreeReps through the FreeReps iOS app. Deliveries from
+Health Auto Export are still accepted. Both post to `/api/v1/ingest` and both write their rows
 with an empty source; the server tells them apart by the client
 (`health_metrics.client`), and where both delivered the same window the app's
 rows count — see [`archive/DECISIONS.md`](archive/DECISIONS.md), 2026-09-25.
@@ -233,6 +233,10 @@ Later syncs send only what HealthKit added. The app identifies itself with
 **Settings → Ingest**. [`app/README.md`](app/README.md) has the details.
 
 ### Health Auto Export (iOS)
+
+Kept for compatibility: the endpoint and the payloads it accepts today stay, and
+no new Health Auto Export features are added. Use the FreeReps iOS app where the
+iPhone runs iOS 27.
 
 [Health Auto Export](https://www.healthyapps.dev/apps/health-auto-export/) reads
 HealthKit on the iPhone and posts JSON to a URL on a schedule.
@@ -614,7 +618,7 @@ alerts:
   hostname: "freereps"
   check_interval: "5m"
   failure_threshold: 3
-  apple_silence: "36h"   # 0 turns the Health Auto Export rule off
+  apple_silence: "36h"   # 0 turns the two Apple Health rules off
 ```
 
 Reading the topic back is the quickest way to tell "FreeReps did not send" from

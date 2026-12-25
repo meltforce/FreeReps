@@ -1,4 +1,8 @@
-# Health Auto Export — REST API Format Spec
+# Ingest format of `POST /api/v1/ingest`
+
+The FreeReps iOS app and Health Auto Export post this format. It originates from
+Health Auto Export's REST API export, whose support is kept for compatibility
+and not extended (`archive/DECISIONS.md`, 2026-12-25).
 
 Reference: https://help.healthyapps.dev/en/health-auto-export/automations/rest-api/
 

@@ -22,8 +22,8 @@ export default function IngestTab() {
   return (
     <>
       <TabHeader title="Ingest">
-        Point Health Auto Export at this URL. Requests arrive over the tailnet,
-        so the reverse proxy is what authenticates them.
+        The FreeReps iOS app posts here once its server is set. Health Auto
+        Export is still accepted: use this URL in a REST automation.
       </TabHeader>
 
       <div style={{ paddingTop: 20 }}>
