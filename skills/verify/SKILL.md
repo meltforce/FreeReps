@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run the checks that have to pass before a FreeReps commit lands — Go build, vet, tests and golangci-lint, and the frontend type check and build. Triggers — "verify", "prüf das durch", "vor dem commit", "läuft das durch", "check before committing", "run the checks", "does CI pass". Not for running the server itself — that is `server/CLAUDE.md`.
+description: Run the checks that have to pass before a FreeReps commit lands — Go build, vet, tests and golangci-lint, and the frontend type check, tests and build. Triggers — "verify", "prüf das durch", "vor dem commit", "läuft das durch", "check before committing", "run the checks", "does CI pass". Not for running the server itself — that is `server/CLAUDE.md`.
 ---
 
 # Verify
@@ -69,7 +69,7 @@ reports, such as `errcheck` on a discarded `fmt.Fprint` result, through to CI.
 ## 3. Frontend
 
 ```bash
-cd server/web && npm ci && npx tsc --noEmit && npm run build
+cd server/web && npm ci && npx tsc --noEmit && npm test && npm run build
 ```
 
 `npm run build` runs `tsc -b` itself, so the separate `tsc --noEmit` is only

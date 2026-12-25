@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { fetchAvailableMetrics, type MetricMeta } from "../api";
+import { displayUnit } from "../utils/units";
+import { useUnits } from "./useUnits";
 
 function fallbackLabel(m: MetricMeta): string {
   if (m.display_label) return m.display_label;
@@ -26,6 +28,7 @@ export interface MetricGroup {
 }
 
 export function useAvailableMetrics() {
+  const units = useUnits();
   const query = useQuery({
     queryKey: ["available-metrics"],
     queryFn: fetchAvailableMetrics,
@@ -37,13 +40,12 @@ export function useAvailableMetrics() {
       (query.data ?? []).map((m) => ({
         value: m.metric_name,
         label: fallbackLabel(m),
-        unit: m.display_unit,
         category: m.category,
         isCumulative: m.is_cumulative,
-        multiplier: m.display_multiplier,
+        ...displayUnit(m.metric_name, m.display_unit, m.display_multiplier, units),
         visible: m.visible,
       })),
-    [query.data],
+    [query.data, units],
   );
 
   const groups: MetricGroup[] = useMemo(() => {

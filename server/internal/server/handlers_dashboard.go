@@ -336,6 +336,43 @@ func (s *Server) handleBirthDate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleUnits reports the units of measure the dashboard shows.
+func (s *Server) handleUnits(w http.ResponseWriter, r *http.Request) {
+	uid, ok := mustUserID(w, r)
+	if !ok {
+		return
+	}
+	units, err := s.db.GetUnits(r.Context(), uid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, units)
+}
+
+// handleSaveUnits stores the units of measure. A field left out takes its
+// metric default.
+func (s *Server) handleSaveUnits(w http.ResponseWriter, r *http.Request) {
+	uid, ok := mustUserID(w, r)
+	if !ok {
+		return
+	}
+	units := storage.DefaultUnits
+	if err := json.NewDecoder(r.Body).Decode(&units); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+	if err := units.Validate(); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.db.SetPreference(r.Context(), uid, storage.PrefUnits, units); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "saved"})
+}
+
 // handleSaveFrontPageHeroes stores the four metrics the dashboard shows as hero
 // numbers.
 func (s *Server) handleSaveFrontPageHeroes(w http.ResponseWriter, r *http.Request) {

@@ -10,11 +10,11 @@ import {
   getWorkoutFilterKey,
 } from "../components/workouts/workoutNames";
 import { useIsDesktop } from "../hooks/useMediaQuery";
+import { useUnits } from "../hooks/useUnits";
 import {
   formatClock,
   formatDateWithYear,
   formatDuration,
-  formatDistance,
   distanceKm,
   energyKcal,
   formatNumber,
@@ -23,6 +23,7 @@ import {
 import { ZONE_COLORS, zoneBands } from "../utils/stageColors";
 import { queryMessage, queryState } from "../utils/queryState";
 import { recordedByTitle, sourceLabel } from "../utils/sourceLabel";
+import { distanceInUnit, workoutDistance, type UnitPreferences } from "../utils/units";
 
 const RANGES = ["1d", "7d", "30d", "90d", "1y"] as const;
 type Range = (typeof RANGES)[number];
@@ -39,6 +40,7 @@ const PAGE_SIZE = 10;
 
 export default function WorkoutsPage() {
   const isDesktop = useIsDesktop();
+  const units = useUnits();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
 
@@ -146,7 +148,7 @@ export default function WorkoutsPage() {
         <SummaryCell
           label="Energy"
           value={formatNumber(summary.energy)}
-          unit="kcal"
+          unit={units.energy}
           meta={
             summary.count > 0
               ? `avg ${formatNumber(summary.energy / summary.count)} per session`
@@ -165,8 +167,8 @@ export default function WorkoutsPage() {
             />
             <SummaryCell
               label="Distance"
-              value={formatNumber(summary.distance, 1)}
-              unit="km"
+              value={formatNumber(distanceInUnit(summary.distance, units), 1)}
+              unit={units.distance}
               meta={`${summary.withDistance} sessions with GPS`}
               isDesktop
             />
@@ -348,6 +350,7 @@ function WorkoutTable({
   zonesById: Map<string, number[]>;
   onOpen: (id: string) => void;
 }) {
+  const units = useUnits();
   return (
     <table className="table">
       <thead>
@@ -414,7 +417,7 @@ function WorkoutTable({
                   }}
                 >
                   {workoutEnergyKcal(w) != null
-                    ? `${formatNumber(workoutEnergyKcal(w)!)} kcal`
+                    ? `${formatNumber(workoutEnergyKcal(w)!)} ${units.energy}`
                     : "—"}
                 </td>
                 <td
@@ -425,7 +428,7 @@ function WorkoutTable({
                     color: "var(--color-neutral-700)",
                   }}
                 >
-                  {formatDistance(w.Distance, w.DistanceUnits)}
+                  {distanceText(w, units) || "—"}
                 </td>
                 <td
                   style={{ fontSize: 12.5, color: "var(--color-neutral-700)" }}
@@ -451,6 +454,7 @@ function WorkoutCards({
   zonesById: Map<string, number[]>;
   onOpen: (id: string) => void;
 }) {
+  const units = useUnits();
   return (
     <div style={{ borderTop: "2px solid var(--color-text)" }}>
       {groups.map((group) => (
@@ -495,7 +499,7 @@ function WorkoutCards({
                     whiteSpace: "nowrap",
                   }}
                 >
-                  {[noteFor(w), w.RecordedBy ?? sourceLabel(w.Source)]
+                  {[distanceText(w, units), w.RecordedBy ?? sourceLabel(w.Source)]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
@@ -510,7 +514,7 @@ function WorkoutCards({
                 >
                   {w.AvgHeartRate ? `${formatNumber(w.AvgHeartRate)} bpm` : ""}
                   {workoutEnergyKcal(w) != null
-                    ? ` · ${formatNumber(workoutEnergyKcal(w)!)} kcal`
+                    ? ` · ${formatNumber(workoutEnergyKcal(w)!)} ${units.energy}`
                     : ""}
                 </span>
               </div>
@@ -628,10 +632,10 @@ function workoutEnergyKcal(w: Workout): number | null {
   return energyKcal(value, w.ActiveEnergyUnits || w.TotalEnergyUnits);
 }
 
-/** Only what the title does not already say. */
-function noteFor(w: Workout): string {
-  if (w.Distance) return formatDistance(w.Distance, w.DistanceUnits);
-  return "";
+/** "2.63 km", or an empty string when the session carries no distance. */
+function distanceText(w: Workout, units: UnitPreferences): string {
+  const d = w.Distance ? workoutDistance(w, units) : null;
+  return d ? `${d.value} ${d.unit}` : "";
 }
 
 function groupByDate(workouts: Workout[]): DateGroup[] {

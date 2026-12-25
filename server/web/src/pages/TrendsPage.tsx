@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { fetchFrontPage, type FrontPageMetric } from "../api";
+import type { FrontPageMetric } from "../api";
 import PageHeader from "../components/PageHeader";
 import RangeControl from "../components/RangeControl";
 import { useIsDesktop } from "../hooks/useMediaQuery";
+import { useFrontPage } from "../hooks/useUnits";
 import { displayValue } from "../components/dashboard/metricDisplay";
 import { formatDayMonth, MINUS } from "../utils/format";
 import { directionOf } from "../utils/metricDirection";
@@ -36,23 +36,19 @@ export default function TrendsPage() {
 
   // The same payload the dashboard uses: one request, and the fit is computed
   // on exactly the series the chart draws.
-  const query = useQuery({
-    queryKey: ["front-page", range],
-    queryFn: () => fetchFrontPage(range),
-    staleTime: 60_000,
-  });
+  const { query, data } = useFrontPage(range);
   const state = queryState(query);
   const message = queryMessage(state, query.error);
 
   const items = useMemo<TrendItem[]>(() => {
-    const metrics = query.data?.metrics ?? [];
+    const metrics = data?.metrics ?? [];
     return metrics
       .map((metric) => {
         const fit = fitTrend(metric.series, directionOf(metric.metric_name));
         return fit ? { metric, fit } : null;
       })
       .filter((i): i is TrendItem => i != null);
-  }, [query.data]);
+  }, [data]);
 
   const counts = useMemo(() => {
     const c: Record<Verdict, number> = { improving: 0, flat: 0, declining: 0 };

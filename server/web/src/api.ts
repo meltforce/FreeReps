@@ -1,3 +1,4 @@
+import type { UnitPreferences } from "./utils/units";
 import { loginURL, type AuthMethod } from "./auth";
 
 const BASE = "/api/v1";
@@ -306,6 +307,24 @@ export async function saveMaxHeartRate(bpm: number): Promise<void> {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ bpm }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `${res.status}: ${res.statusText}`);
+  }
+}
+
+export async function fetchUnits(): Promise<UnitPreferences> {
+  const res = await fetch(`${BASE}/preferences/units`);
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+  return res.json();
+}
+
+export async function saveUnits(units: UnitPreferences): Promise<void> {
+  const res = await fetch(`${BASE}/preferences/units`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(units),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

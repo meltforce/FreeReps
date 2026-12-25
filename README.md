@@ -707,6 +707,7 @@ an identity, so a health check needs no credentials.
 | `/api/v1/category-samples` | GET | HealthKit category samples |
 | `/api/v1/preferences/front-page-heroes` | PUT | The four numbers on the front page |
 | `/api/v1/preferences/max-heart-rate` | GET/PUT | Maximum heart rate for the zone split |
+| `/api/v1/preferences/units` | GET/PUT | Units of measure the dashboard shows; stored values and the other endpoints stay metric |
 | `/api/v1/preferences/birth-date` | GET/PUT | Date of birth, used to estimate the maximum when none is set |
 | `/api/v1/source-priority` | GET/PUT | Source priority configuration |
 | `/api/v1/source-priority/{category}` | DELETE | Remove one category's rule |

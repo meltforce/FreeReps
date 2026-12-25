@@ -9,6 +9,7 @@ import Scatter from "../components/correlation/Scatter";
 import { useAvailableMetrics } from "../hooks/useMetrics";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 import { formatNumber, MINUS } from "../utils/format";
+import { withUnit } from "../utils/units";
 import { linearRegression, pearsonR } from "../utils/stats";
 import { queryMessage, queryState } from "../utils/queryState";
 
@@ -190,7 +191,11 @@ export default function CorrelationPage() {
             <div className="skel" style={{ width: "100%", height: 520 }} />
           ) : (
             <>
-              <Scatter pairs={active?.pairs ?? []} />
+              <Scatter
+                pairs={active?.pairs ?? []}
+                xUnit={xMeta?.unit}
+                yUnit={yMeta?.unit}
+              />
               <div
                 style={{
                   display: "flex",
@@ -198,7 +203,9 @@ export default function CorrelationPage() {
                   marginTop: 8,
                 }}
               >
-                <span className="kick">{xMeta?.label ?? xMetric}</span>
+                <span className="kick">
+                  {withUnit(xMeta?.label ?? xMetric, xMeta?.unit)}
+                </span>
                 <span className="kick">
                   {active?.pairs.length ?? 0} paired days
                 </span>
@@ -322,7 +329,7 @@ export default function CorrelationPage() {
               style={{ fontSize: 12.5, marginTop: 12, marginLeft: -4 }}
               disabled={!active || active.pairs.length === 0}
               onClick={() =>
-                exportPairs(active?.pairs ?? [], xMetric, yMetric, lag)
+                exportPairs(active?.pairs ?? [], xMetric, yMetric, lag, xMeta?.unit, yMeta?.unit)
               }
             >
               Export pairs as CSV →
@@ -541,9 +548,11 @@ function exportPairs(
   xMetric: string,
   yMetric: string,
   lag: number,
+  xUnit: string | undefined,
+  yUnit: string | undefined,
 ) {
   const rows = [
-    `${xMetric},${yMetric}_lag${lag}`,
+    `${withUnit(xMetric, xUnit)},${withUnit(`${yMetric}_lag${lag}`, yUnit)}`,
     ...pairs.map((p) => `${p.x},${p.y}`),
   ];
   const blob = new Blob([rows.join("\n")], { type: "text/csv" });

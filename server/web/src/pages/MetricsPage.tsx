@@ -9,6 +9,7 @@ import MetricChart from "../components/metrics/MetricChart";
 import { useAvailableMetrics, type MetricOption } from "../hooks/useMetrics";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 import { formatDateWithYear, formatNumber } from "../utils/format";
+import { withUnit, formatInUnit } from "../utils/units";
 import { queryMessage, queryState } from "../utils/queryState";
 
 const RANGES = ["1d", "7d", "30d", "90d", "1y"] as const;
@@ -48,6 +49,7 @@ export default function MetricsPage() {
 
   const selected = lookup.get(metric);
   const multiplier = selected?.multiplier ?? 1;
+  const unit = selected?.unit ?? "";
   // A counter's headline figure is the range total, not a per-sample average.
   // The API field is called avg for both classes because the MCP tools ship the
   // same struct, so the label is decided here.
@@ -157,7 +159,7 @@ export default function MetricsPage() {
               type="button"
               className="btn btn-secondary"
               style={{ fontSize: 12 }}
-              onClick={() => exportCSV(points, multiplier, metric)}
+              onClick={() => exportCSV(points, multiplier, metric, unit)}
               disabled={points.length === 0}
             >
               Export CSV
@@ -172,16 +174,16 @@ export default function MetricsPage() {
               borderBottom: "2px solid var(--color-text)",
             }}
           >
-            <Stat label="Latest" value={scale(latest, multiplier)} />
+            <Stat label="Latest" value={scale(latest, multiplier, unit)} />
             <Stat
               label={isCumulative ? "Total" : "Mean"}
-              value={scale(stats?.avg ?? null, multiplier)}
+              value={scale(stats?.avg ?? null, multiplier, unit)}
             />
-            <Stat label="Min" value={scale(stats?.min ?? null, multiplier)} />
-            <Stat label="Max" value={scale(stats?.max ?? null, multiplier)} />
+            <Stat label="Min" value={scale(stats?.min ?? null, multiplier, unit)} />
+            <Stat label="Max" value={scale(stats?.max ?? null, multiplier, unit)} />
             <Stat
               label="Std dev"
-              value={scale(stats?.stddev ?? null, multiplier)}
+              value={scale(stats?.stddev ?? null, multiplier, unit)}
             />
             {/* Samples tells you when a gap in the data explains a weird mean. */}
             <Stat
@@ -201,7 +203,7 @@ export default function MetricsPage() {
               <MetricChart
                 points={points}
                 multiplier={multiplier}
-                unit={selected?.unit ?? ""}
+                unit={unit}
               />
             )}
           </div>
@@ -234,17 +236,18 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function scale(value: number | null, multiplier: number): string {
-  return value == null ? "—" : formatNumber(value * multiplier);
+function scale(value: number | null, multiplier: number, unit: string): string {
+  return value == null ? "—" : formatInUnit(value * multiplier, unit);
 }
 
 function exportCSV(
   points: TimeSeriesPoint[],
   multiplier: number,
   metric: string,
+  unit: string,
 ) {
   const rows = [
-    "date,value",
+    `date,${withUnit("value", unit)}`,
     ...points.map(
       (p) => `${p.time},${p.avg == null ? "" : String(p.avg * multiplier)}`,
     ),

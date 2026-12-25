@@ -86,15 +86,6 @@ export function energyKcal(value: number, units: string | null | undefined): num
   return units === "kJ" ? value / 4.184 : value;
 }
 
-/** "2.63 km", or "—" when the session carries no distance. */
-export function formatDistance(
-  value: number | null | undefined,
-  units: string | null | undefined,
-): string {
-  const km = distanceKm(value, units);
-  return km == null ? "—" : `${formatNumber(km, km < 10 ? 2 : 1)} km`;
-}
-
 /** Clock time as "23:24". */
 export function formatClock(iso: string): string {
   const d = new Date(iso);

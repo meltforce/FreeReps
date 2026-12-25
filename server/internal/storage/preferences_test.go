@@ -57,3 +57,26 @@ func TestEstimatedMaxHeartRate(t *testing.T) {
 		}
 	}
 }
+
+// TestUnitPreferencesValidate exists because the dashboard labels figures with
+// the stored string: an unknown unit would rename a metric value, not convert it.
+func TestUnitPreferencesValidate(t *testing.T) {
+	if err := DefaultUnits.Validate(); err != nil {
+		t.Errorf("defaults rejected: %v", err)
+	}
+	if err := (UnitPreferences{Distance: "mi", Swimming: "yd", Weight: "lb", Energy: "Cal"}).Validate(); err != nil {
+		t.Errorf("imperial units rejected: %v", err)
+	}
+	for _, change := range []func(*UnitPreferences){
+		func(u *UnitPreferences) { u.Distance = "yd" },
+		func(u *UnitPreferences) { u.Swimming = "" },
+		func(u *UnitPreferences) { u.Weight = "st" },
+		func(u *UnitPreferences) { u.Energy = "cal" },
+	} {
+		u := DefaultUnits
+		change(&u)
+		if u.Validate() == nil {
+			t.Errorf("%+v accepted", u)
+		}
+	}
+}

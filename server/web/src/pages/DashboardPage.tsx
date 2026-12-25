@@ -1,7 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { fetchFrontPage, type FrontPageMetric } from "../api";
+import type { FrontPageMetric } from "../api";
 import PageHeader from "../components/PageHeader";
 import RangeControl from "../components/RangeControl";
 import Sparkline from "../components/Sparkline";
@@ -15,6 +14,7 @@ import {
   type MetricGroupSection,
 } from "../components/dashboard/metricDisplay";
 import { useIsDesktop } from "../hooks/useMediaQuery";
+import { useFrontPage } from "../hooks/useUnits";
 import { deltaColor } from "../utils/metricDirection";
 import { formatFullDate, formatTimeAgo } from "../utils/format";
 import { queryMessage, queryState } from "../utils/queryState";
@@ -28,12 +28,7 @@ export default function DashboardPage() {
   const [params, setParams] = useSearchParams();
   const range = (params.get("range") as DashboardRange) ?? "30d";
 
-  const query = useQuery({
-    queryKey: ["front-page", range],
-    queryFn: () => fetchFrontPage(range),
-    staleTime: 60_000,
-  });
-  const { data } = query;
+  const { query, data } = useFrontPage(range);
   const state = queryState(query);
   const message = queryMessage(state, query.error);
 

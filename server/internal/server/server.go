@@ -296,6 +296,8 @@ func (s *Server) routes() {
 		r.Put("/api/v1/preferences/front-page-heroes", s.handleSaveFrontPageHeroes)
 		r.Get("/api/v1/preferences/max-heart-rate", s.handleMaxHeartRate)
 		r.Put("/api/v1/preferences/max-heart-rate", s.handleSaveMaxHeartRate)
+		r.Get("/api/v1/preferences/units", s.handleUnits)
+		r.Put("/api/v1/preferences/units", s.handleSaveUnits)
 		r.Get("/api/v1/preferences/birth-date", s.handleBirthDate)
 		r.Put("/api/v1/preferences/birth-date", s.handleSaveBirthDate)
 

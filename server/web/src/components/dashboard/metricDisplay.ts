@@ -2,8 +2,8 @@ import type { FrontPageMetric } from "../../api";
 import {
   formatDelta,
   formatDeltaPercent,
-  formatNumber,
 } from "../../utils/format";
+import { formatInUnit } from "../../utils/units";
 
 const CATEGORY_LABEL: Record<string, string> = {
   cardiovascular: "Cardiovascular",
@@ -36,7 +36,7 @@ const CATEGORY_ORDER = [
 /** The latest reading with the display multiplier applied. */
 export function displayValue(m: FrontPageMetric): string {
   if (m.latest == null) return "—";
-  return formatNumber(m.latest * m.multiplier);
+  return formatInUnit(m.latest * m.multiplier, m.unit);
 }
 
 /**
@@ -58,9 +58,10 @@ export function displayDelta(m: FrontPageMetric): string {
 
 export function displayRange(m: FrontPageMetric): string {
   if (m.range_low == null || m.range_high == null) return "—";
-  return `${formatNumber(m.range_low * m.multiplier)} – ${formatNumber(
-    m.range_high * m.multiplier,
-  )}`;
+  const [low, high] = [m.range_low, m.range_high].map((v) =>
+    formatInUnit(v * m.multiplier, m.unit),
+  );
+  return `${low} – ${high}`;
 }
 
 export interface MetricGroupSection {

@@ -8,17 +8,19 @@ import RouteMap from "../components/workouts/RouteMap";
 import WorkoutSets from "../components/workouts/WorkoutSets";
 import { getWorkoutDisplayName } from "../components/workouts/workoutNames";
 import { useIsDesktop } from "../hooks/useMediaQuery";
+import { useUnits } from "../hooks/useUnits";
 import {
   distanceKm,
   energyKcal,
-  formatDistance,
   formatDuration,
   formatNumber,
 } from "../utils/format";
+import { workoutDistance } from "../utils/units";
 
 export default function WorkoutDetailPage() {
   const { id } = useParams<{ id: string }>();
   const isDesktop = useIsDesktop();
+  const units = useUnits();
   const location = useLocation();
   const routeWorkout = (location.state as { workout?: Workout } | null)?.workout;
   // Sessions that live only in workout_sets have no row in the workouts table,
@@ -77,7 +79,7 @@ export default function WorkoutDetailPage() {
     stats.push({
       label: "Active energy",
       value: formatNumber(energyKcal(w.ActiveEnergyBurned, w.ActiveEnergyUnits)),
-      unit: "kcal",
+      unit: units.energy,
     });
   }
   if (w.AvgHeartRate != null) {
@@ -94,13 +96,8 @@ export default function WorkoutDetailPage() {
       unit: "bpm",
     });
   }
-  if (w.Distance != null && w.Distance > 0) {
-    stats.push({
-      label: "Distance",
-      value: formatDistance(w.Distance, w.DistanceUnits).replace(" km", ""),
-      unit: "km",
-    });
-  }
+  const distance = w.Distance ? workoutDistance(w, units) : null;
+  if (distance) stats.push({ label: "Distance", ...distance });
   if (w.ElevationUp != null && w.ElevationUp > 0) {
     stats.push({
       label: "Elevation",

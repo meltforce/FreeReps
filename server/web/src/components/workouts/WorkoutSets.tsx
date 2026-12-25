@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchWorkoutSets, WorkoutSet } from "../../api";
+import { useUnits } from "../../hooks/useUnits";
+import { formatWeight } from "../../utils/units";
 
 const STRENGTH_TYPES = new Set([
   "Traditional Strength Training",
@@ -39,6 +41,7 @@ export default function WorkoutSets({
   workoutStart,
   workoutEnd,
 }: Props) {
+  const units = useUnits();
   const isStrength = STRENGTH_TYPES.has(workoutName) || !!alphaSessionName;
 
   const { data, isLoading, error } = useQuery({
@@ -143,7 +146,7 @@ export default function WorkoutSets({
                       style={{ textAlign: "right", paddingTop: 8, paddingBottom: 8 }}
                     >
                       {set.WeightKg > 0
-                        ? `${set.WeightKg.toFixed(1)} kg`
+                        ? formatWeight(set.WeightKg, units)
                         : set.IsBodyweightPlus
                           ? "BW"
                           : "—"}

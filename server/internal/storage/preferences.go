@@ -23,6 +23,44 @@ const PrefMaxHeartRate = "max_heart_rate"
 // it, and the app asks for no other personal detail.
 const PrefBirthDate = "birth_date"
 
+// PrefUnits holds the units of measure the dashboard shows. Stored values, the
+// API and MCP are not affected.
+const PrefUnits = "units"
+
+// UnitPreferences is the value of PrefUnits.
+type UnitPreferences struct {
+	Distance string `json:"distance"`
+	Swimming string `json:"swimming"`
+	Weight   string `json:"weight"`
+	Energy   string `json:"energy"`
+}
+
+// DefaultUnits applies to every field the user has not set.
+var DefaultUnits = UnitPreferences{Distance: "km", Swimming: "m", Weight: "kg", Energy: "kcal"}
+
+// Validate rejects a unit the dashboard has no conversion for: it would label
+// metric figures with the unknown name.
+func (u UnitPreferences) Validate() error {
+	for _, f := range []struct{ name, got, metric, other string }{
+		{"distance", u.Distance, "km", "mi"},
+		{"swimming", u.Swimming, "m", "yd"},
+		{"weight", u.Weight, "kg", "lb"},
+		{"energy", u.Energy, "kcal", "Cal"},
+	} {
+		if f.got != f.metric && f.got != f.other {
+			return fmt.Errorf("%s must be %q or %q", f.name, f.metric, f.other)
+		}
+	}
+	return nil
+}
+
+// GetUnits returns the user's units, with the default for each field not set.
+func (db *DB) GetUnits(ctx context.Context, userID int) (UnitPreferences, error) {
+	units := DefaultUnits
+	_, err := db.GetPreference(ctx, userID, PrefUnits, &units)
+	return units, err
+}
+
 // GetBirthDate returns the stored date of birth. The second value is false when
 // the user has not set one.
 func (db *DB) GetBirthDate(ctx context.Context, userID int) (time.Time, bool, error) {

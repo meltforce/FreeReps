@@ -5,6 +5,7 @@ import { formatNumber } from "../../utils/format";
 import BirthDateRow from "./BirthDateRow";
 import MaxHeartRateRow from "./MaxHeartRateRow";
 import { MONO, Row, TabHeader } from "./parts";
+import UnitsRows from "./UnitsRows";
 
 const THEMES: { value: ThemePreference; label: string }[] = [
   { value: "auto", label: "Auto" },
@@ -58,6 +59,7 @@ export default function IdentityTab() {
 
       <BirthDateRow />
       <MaxHeartRateRow />
+      <UnitsRows />
 
       <Row label="Appearance">
         <span className="seg">
