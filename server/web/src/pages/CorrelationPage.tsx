@@ -191,11 +191,10 @@ export default function CorrelationPage() {
             <div className="skel" style={{ width: "100%", height: 520 }} />
           ) : (
             <>
-              <Scatter
-                pairs={active?.pairs ?? []}
-                xUnit={xMeta?.unit}
-                yUnit={yMeta?.unit}
-              />
+              <div className="kick" style={{ marginBottom: 8 }}>
+                {withUnit(yMeta?.label ?? yMetric, yMeta?.unit)}
+              </div>
+              <Scatter pairs={active?.pairs ?? []} />
               <div
                 style={{
                   display: "flex",
@@ -234,7 +233,7 @@ export default function CorrelationPage() {
               border
             />
             <FitStat
-              label="Slope"
+              label={xMeta?.unit && yMeta?.unit ? `Slope (${yMeta.unit} per ${xMeta.unit})` : "Slope"}
               value={fit ? formatNumber(fit.slope, 3) : "—"}
             />
             <FitStat
@@ -327,7 +326,7 @@ export default function CorrelationPage() {
               type="button"
               className="btn btn-ghost"
               style={{ fontSize: 12.5, marginTop: 12, marginLeft: -4 }}
-              disabled={!active || active.pairs.length === 0}
+              disabled={!xMeta || !yMeta || !active || active.pairs.length === 0}
               onClick={() =>
                 exportPairs(active?.pairs ?? [], xMetric, yMetric, lag, xMeta?.unit, yMeta?.unit)
               }

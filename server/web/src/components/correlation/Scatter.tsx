@@ -1,4 +1,4 @@
-import { formatInUnit } from "../../utils/units";
+import { formatTick } from "../../utils/units";
 import { linearRegression } from "../../utils/stats";
 
 /* Plot geometry from the design, in viewBox units. */
@@ -11,8 +11,6 @@ const BASELINE = 476;
 
 interface Props {
   pairs: { x: number; y: number }[];
-  xUnit?: string;
-  yUnit?: string;
 }
 
 /**
@@ -20,7 +18,7 @@ interface Props {
  * last. The alpha is how overplotting reads as density; shrinking the dots
  * instead would lose it.
  */
-export default function Scatter({ pairs, xUnit = "", yUnit = "" }: Props) {
+export default function Scatter({ pairs }: Props) {
   if (pairs.length < 3) {
     return (
       <p style={{ color: "var(--color-neutral-600)", fontSize: 13 }}>
@@ -45,11 +43,11 @@ export default function Scatter({ pairs, xUnit = "", yUnit = "" }: Props) {
 
   const yTicks = Array.from({ length: 5 }, (_, i) => {
     const v = yMin + (ySpan * i) / 4;
-    return { y: yFor(v), label: formatInUnit(v, yUnit) };
+    return { y: yFor(v), label: formatTick(v, ySpan / 4) };
   });
   const xTicks = Array.from({ length: 5 }, (_, i) => {
     const v = xMin + (xSpan * i) / 4;
-    return { x: xFor(v), label: formatInUnit(v, xUnit) };
+    return { x: xFor(v), label: formatTick(v, xSpan / 4) };
   });
 
   return (

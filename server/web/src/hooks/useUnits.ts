@@ -5,14 +5,17 @@ import { DEFAULT_UNITS, displayUnit, type UnitPreferences } from "../utils/units
 
 export const UNITS_KEY = ["units"];
 
-/** The user's units of measure, metric until the preference has loaded. */
-export function useUnits(): UnitPreferences {
-  const { data } = useQuery({
+export function useUnitsQuery() {
+  return useQuery({
     queryKey: UNITS_KEY,
     queryFn: fetchUnits,
     staleTime: 5 * 60 * 1000,
   });
-  return data ?? DEFAULT_UNITS;
+}
+
+/** The user's units of measure, metric until the preference has loaded. */
+export function useUnits(): UnitPreferences {
+  return useUnitsQuery().data ?? DEFAULT_UNITS;
 }
 
 /**

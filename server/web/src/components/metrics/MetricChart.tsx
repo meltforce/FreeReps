@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { TimeSeriesPoint } from "../../api";
 import { formatDayMonth } from "../../utils/format";
-import { formatInUnit } from "../../utils/units";
+import { formatTick } from "../../utils/units";
 
 /* The plot geometry from the design, in viewBox units. The SVG scales
    proportionally, so these stay fixed regardless of the pane's width. */
@@ -25,8 +25,8 @@ interface Props {
  */
 export default function MetricChart({ points, multiplier, unit }: Props) {
   const model = useMemo(
-    () => buildModel(points, multiplier, unit),
-    [points, multiplier, unit],
+    () => buildModel(points, multiplier),
+    [points, multiplier],
   );
 
   if (!model) {
@@ -190,7 +190,6 @@ interface ChartModel {
 function buildModel(
   points: TimeSeriesPoint[],
   multiplier: number,
-  unit: string,
 ): ChartModel | null {
   const values = points.map((p) =>
     p.avg == null ? null : p.avg * multiplier,
@@ -221,7 +220,7 @@ function buildModel(
 
   const yTicks = Array.from({ length: 5 }, (_, i) => {
     const v = lo + ((hi - lo) * i) / 4;
-    return { y: yFor(v), label: formatInUnit(v, unit) };
+    return { y: yFor(v), label: formatTick(v, (hi - lo) / 4) };
   });
 
   const step = Math.max(1, Math.floor(points.length / 6));

@@ -12,7 +12,9 @@ WHERE total_energy_units = 'kJ';
 -- Elevation has no unit column; the delivered unit survives in raw_json. Reading
 -- the value from there as well keeps a second run from converting twice.
 UPDATE workouts SET elevation_up = (raw_json->'elevationUp'->>'qty')::float8 * 0.3048
-WHERE raw_json->'elevationUp'->>'units' = 'ft';
+WHERE raw_json->'elevationUp'->>'units' = 'ft'
+  AND jsonb_typeof(raw_json->'elevationUp'->'qty') = 'number';
 
 UPDATE workouts SET elevation_down = (raw_json->'elevationDown'->>'qty')::float8 * 0.3048
-WHERE raw_json->'elevationDown'->>'units' = 'ft';
+WHERE raw_json->'elevationDown'->>'units' = 'ft'
+  AND jsonb_typeof(raw_json->'elevationDown'->'qty') = 'number';

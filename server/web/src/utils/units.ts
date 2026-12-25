@@ -59,6 +59,20 @@ export function formatInUnit(value: number, unit: string): string {
   return formatNumber(value, weight && v >= 100 && v < 1000 ? 1 : undefined);
 }
 
+/**
+ * An axis label with as many decimals as the step between two ticks needs, so
+ * a narrow range does not repeat a label.
+ */
+export function formatTick(value: number, step: number): string {
+  if (!(step > 0)) return formatNumber(value);
+  const digits = Math.min(3, Math.max(0, Math.ceil(-Math.log10(step / 2))));
+  return formatNumber(value, digits);
+}
+
+export function isSwim(workout: { Name: string }): boolean {
+  return /swim/i.test(workout.Name);
+}
+
 /** A workout's distance in the unit its type is shown in; null without one. */
 export function workoutDistance(
   workout: { Name: string; Distance: number | null; DistanceUnits: string },
@@ -66,20 +80,15 @@ export function workoutDistance(
 ): { value: string; unit: string } | null {
   const km = distanceKm(workout.Distance, workout.DistanceUnits);
   if (km == null) return null;
-  if (/swim/i.test(workout.Name)) {
+  if (isSwim(workout)) {
     const m = km * 1000;
     return {
       value: formatNumber(prefs.swimming === "yd" ? m / M_PER_YD : m, 0),
       unit: prefs.swimming,
     };
   }
-  const v = distanceInUnit(km, prefs);
+  const v = prefs.distance === "mi" ? km / KM_PER_MI : km;
   return { value: formatNumber(v, v < 10 ? 2 : 1), unit: prefs.distance };
-}
-
-/** Kilometres in the general distance unit, for totals over all workouts. */
-export function distanceInUnit(km: number, prefs: UnitPreferences): number {
-  return prefs.distance === "mi" ? km / KM_PER_MI : km;
 }
 
 /** "102.1 kg" or "225.0 lb". */

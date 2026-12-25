@@ -23,7 +23,7 @@ import {
 import { ZONE_COLORS, zoneBands } from "../utils/stageColors";
 import { queryMessage, queryState } from "../utils/queryState";
 import { recordedByTitle, sourceLabel } from "../utils/sourceLabel";
-import { distanceInUnit, workoutDistance, type UnitPreferences } from "../utils/units";
+import { isSwim, workoutDistance, type UnitPreferences } from "../utils/units";
 
 const RANGES = ["1d", "7d", "30d", "90d", "1y"] as const;
 type Range = (typeof RANGES)[number];
@@ -91,6 +91,15 @@ export default function WorkoutsPage() {
   );
 
   const summary = useMemo(() => summarize(filtered), [filtered]);
+  // A total over swims alone reads in the swimming unit, like each of them.
+  const totalDistance = workoutDistance(
+    {
+      Name: filtered.length > 0 && filtered.every(isSwim) ? "Swimming" : "",
+      Distance: summary.distance,
+      DistanceUnits: "km",
+    },
+    units,
+  );
   const pageItems = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const groups = useMemo(() => groupByDate(pageItems), [pageItems]);
 
@@ -167,8 +176,8 @@ export default function WorkoutsPage() {
             />
             <SummaryCell
               label="Distance"
-              value={formatNumber(distanceInUnit(summary.distance, units), 1)}
-              unit={units.distance}
+              value={totalDistance?.value ?? "—"}
+              unit={totalDistance?.unit}
               meta={`${summary.withDistance} sessions with GPS`}
               isDesktop
             />

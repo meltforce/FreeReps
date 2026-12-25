@@ -527,28 +527,38 @@ func TestAppleIOSAppCountsAsDelivery(t *testing.T) {
 	}
 }
 
-// TestRestDaysWithTheIOSAppStaySilent covers the false alerts the app caused: it
-// posts a workout only when there is a new one, so a rest of longer than the
-// threshold read as a stopped automation. A condition already firing has to clear.
-func TestRestDaysWithTheIOSAppStaySilent(t *testing.T) {
-	for _, firing := range []bool{false, true} {
-		store := newFakeStore()
-		store.lastWork["hae_rest"] = time.Now().Add(-90 * 24 * time.Hour)
-		store.lastWork["freereps_ios"] = time.Now().Add(-5 * 24 * time.Hour)
-		store.last["freereps_ios"] = time.Now().Add(-time.Hour)
-		if firing {
-			store.state[MonitorAppleWorkouts] = storage.AlertState{Firing: true, Known: true}
-		}
-		rec := &recorder{}
-		testWatcher(store, rec).Check(context.Background())
-		for _, p := range rec.sent {
-			if p.MonitorID == MonitorAppleWorkouts && p.Status == notify.StatusProblem {
-				t.Errorf("alerted on rest days: %q", p.Msg)
+// TestAppleWorkoutRuleFollowsTheDeliveringClient covers the false alerts the app
+// caused: it posts a workout only when there is a new one, so a rest longer than
+// the threshold read as a stopped automation. A condition already firing has to
+// clear, and an automation that still owns the workouts has to stay watched.
+func TestAppleWorkoutRuleFollowsTheDeliveringClient(t *testing.T) {
+	const day = 24 * time.Hour
+	for _, tt := range []struct {
+		name            string
+		hae, app        time.Duration // age of the last workout, 0 for never
+		firing, wantOut bool
+	}{
+		{"switched to the app, resting", 90 * day, 5 * day, false, false},
+		{"switched while firing", 90 * day, 5 * day, true, false},
+		{"app only, firing from the old rule", 0, 5 * day, true, false},
+		{"metrics from the app, workouts from the automation", 2 * day, 0, false, true},
+		{"back to the automation, which stopped", 2 * day, 30 * day, false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.last["freereps_ios"] = time.Now().Add(-time.Hour)
+			if tt.hae > 0 {
+				store.lastWork["hae_rest"] = time.Now().Add(-tt.hae)
 			}
-		}
-		if store.state[MonitorAppleWorkouts].Firing {
-			t.Error("the condition is still firing")
-		}
+			if tt.app > 0 {
+				store.lastWork["freereps_ios"] = time.Now().Add(-tt.app)
+			}
+			store.state[MonitorAppleWorkouts] = storage.AlertState{Firing: tt.firing, Known: tt.firing}
+			testWatcher(store, &recorder{}).Check(context.Background())
+			if got := store.state[MonitorAppleWorkouts].Firing; got != tt.wantOut {
+				t.Errorf("firing = %v, want %v", got, tt.wantOut)
+			}
+		})
 	}
 }
 

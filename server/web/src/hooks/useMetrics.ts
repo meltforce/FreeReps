@@ -57,7 +57,7 @@ export function useAvailableMetrics() {
     }
     // Sort categories in a readable order
     const order = [
-      "cardiovascular", "sleep", "body", "fitness", "activity",
+      "cardiovascular", "sleep", "body", "fitness", "training", "activity",
       "oura", "hearing", "respiratory", "nutrition", "lab", "other",
     ];
     return order
@@ -78,7 +78,7 @@ export function useAvailableMetrics() {
       byCategory.set(m.category, list);
     }
     const order = [
-      "cardiovascular", "sleep", "body", "fitness", "activity",
+      "cardiovascular", "sleep", "body", "fitness", "training", "activity",
       "oura", "hearing", "respiratory", "nutrition", "lab", "other",
     ];
     return order

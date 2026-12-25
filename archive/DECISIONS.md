@@ -42,7 +42,7 @@ stays in either case: stored rows need it, and it also ranks a direct
 integration above its HealthKit copy.
 
 **Cost.** Export files whose samples HealthKit no longer holds, and types the app
-does not read, such as height, can no longer be backfilled.
+does not read, such as height, have no supported backfill route.
 
 **Trigger to re-open.** REST compatibility blocks a change the iOS app's ingest
 needs.

@@ -6,8 +6,8 @@ import { energyKcal } from "../src/utils/format.ts";
 import {
   DEFAULT_UNITS,
   displayUnit,
-  distanceInUnit,
   formatInUnit,
+  formatTick,
   formatWeight,
   workoutDistance,
   type UnitPreferences,
@@ -68,7 +68,14 @@ test("workout distances follow their type, whatever unit was stored", () => {
   assert.deepEqual(workoutDistance(swim, US), { value: "1\u2009000", unit: "yd" });
   assert.deepEqual(workoutDistance(swim, DEFAULT_UNITS), { value: "914", unit: "m" });
   assert.equal(workoutDistance({ Name: "Yoga", Distance: null, DistanceUnits: "" }, US), null);
-  near(distanceInUnit(1.609344, US), 1);
+});
+
+test("ticks of a narrow range stay distinct", () => {
+  for (const [lo, hi] of [[180, 180.2], [164.7, 166], [4.4, 11.6], [0, 0.02], [5000, 12000]]) {
+    const step = (hi - lo) / 4;
+    const labels = [0, 1, 2, 3, 4].map((i) => formatTick(lo + i * step, step));
+    assert.equal(new Set(labels).size, 5, labels.join(" "));
+  }
 });
 
 test("set weights and kJ energy", () => {

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { saveUnits } from "../../api";
-import { UNITS_KEY, useUnits } from "../../hooks/useUnits";
+import { UNITS_KEY, useUnitsQuery } from "../../hooks/useUnits";
 import type { UnitPreferences } from "../../utils/units";
 import { Row } from "./parts";
 
@@ -19,16 +19,20 @@ const CHOICES: {
 /** Units of measure, saved per user on the server as soon as one is picked. */
 export default function UnitsRows() {
   const queryClient = useQueryClient();
-  const units = useUnits();
+  const query = useUnitsQuery();
+  const units = query.data;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function pick(key: keyof UnitPreferences, value: string) {
+    // A save writes all four units, so it needs the stored ones first.
+    if (!units) return;
     const next = { ...units, [key]: value } as UnitPreferences;
     setSaving(true);
     setError(null);
     try {
       await saveUnits(next);
+      await queryClient.cancelQueries({ queryKey: UNITS_KEY });
       queryClient.setQueryData(UNITS_KEY, next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
@@ -52,8 +56,8 @@ export default function UnitsRows() {
                     type="radio"
                     name={`unit-${c.key}`}
                     value={o.value}
-                    checked={units[c.key] === o.value}
-                    disabled={saving}
+                    checked={units?.[c.key] === o.value}
+                    disabled={saving || !units}
                     onChange={() => pick(c.key, o.value)}
                   />
                   {o.label}
@@ -66,12 +70,14 @@ export default function UnitsRows() {
       <p
         style={{
           font: "400 12px var(--font-body)",
-          color: error ? "var(--color-negative-700)" : "var(--color-neutral-600)",
+          color: error || query.isError ? "var(--color-negative-700)" : "var(--color-neutral-600)",
           margin: "8px 0 0",
         }}
       >
         {error ??
-          "Changes what this dashboard shows and exports. Stored data, the API and MCP stay metric."}
+          (query.isError
+            ? "The stored units could not be loaded. Reload the page to change them."
+            : "Changes what this dashboard shows and exports. Stored values, the API and MCP are not affected.")}
       </p>
     </Row>
   );

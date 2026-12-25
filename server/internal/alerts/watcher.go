@@ -396,24 +396,25 @@ func (w *Watcher) checkAppleIngest(ctx context.Context, st storage.AlertSettings
 // is observable is whether it still posts.
 //
 // The iOS app sends a workout only when there is a new one, so its silence means
-// rest days. The rule therefore ends once the app has stored a metric after the
-// automation's last workout; checkAppleIngest covers the app.
+// rest days. The rule therefore ends once the app has delivered a workout after
+// the automation's last one. A newer metric from the app is no such sign: an
+// installation can take metrics from the app and workouts from the automation.
 func (w *Watcher) checkAppleWorkouts(ctx context.Context, st storage.AlertSettings) error {
-	last, ok, err := w.store.LastWorkoutDeliveryAt(ctx, "hae_rest")
+	last, haeKnown, err := w.store.LastWorkoutDeliveryAt(ctx, "hae_rest")
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return nil
-	}
-	app, ok, err := w.store.LastStoredMetricRunAt(ctx, "freereps_ios")
+	app, appKnown, err := w.store.LastWorkoutDeliveryAt(ctx, "freereps_ios")
 	if err != nil {
 		return err
 	}
-	if ok && app.After(last) {
+	if appKnown && (!haeKnown || app.After(last)) {
 		// Reported rather than skipped, so a condition that was firing clears.
 		return w.report(ctx, st, MonitorAppleWorkouts, ServiceNames[MonitorAppleWorkouts], false,
 			"the iOS app delivers workouts only when there are new ones")
+	}
+	if !haeKnown {
+		return nil
 	}
 
 	silence := time.Since(last)

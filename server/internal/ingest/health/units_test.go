@@ -86,6 +86,13 @@ func TestNormalizeUnits(t *testing.T) {
 			converted: true,
 		},
 		{
+			name:      "pounds become kilograms",
+			row:       models.HealthMetricRow{MetricName: "weight_body_mass", Units: "lb", Qty: f(180)},
+			wantQty:   81.6466266,
+			wantUnits: "kg",
+			converted: true,
+		},
+		{
 			name:      "height in centimetres becomes metres",
 			row:       models.HealthMetricRow{MetricName: "height", Units: "cm", Qty: f(180)},
 			wantQty:   1.8,

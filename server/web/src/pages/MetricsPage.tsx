@@ -160,7 +160,7 @@ export default function MetricsPage() {
               className="btn btn-secondary"
               style={{ fontSize: 12 }}
               onClick={() => exportCSV(points, multiplier, metric, unit)}
-              disabled={points.length === 0}
+              disabled={!selected || points.length === 0}
             >
               Export CSV
             </button>

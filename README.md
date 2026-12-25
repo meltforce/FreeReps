@@ -259,7 +259,8 @@ accepts is written down in
 [`server/specs/hae-rest-api.md`](server/specs/hae-rest-api.md).
 
 A REST automation delivers from the moment it is set up. Older data comes from
-the FreeReps iOS app, which reads the history HealthKit holds.
+the FreeReps iOS app, which reads the types it supports as far back as its
+settings allow.
 
 ### Oura Ring
 
@@ -551,7 +552,7 @@ loops, so a syncer that stopped running is covered as well:
 | 9202 | the Oura sync failed the configured number of times in a row |
 | 9203 | the Hevy sync failed the configured number of times in a row |
 | 9204 | no Apple Health metric stored for longer than the silence threshold |
-| 9205 | Health Auto Export delivers no workout for longer than the silence threshold; not applied once the iOS app delivers |
+| 9205 | Health Auto Export delivers no workout for longer than the silence threshold; not applied while the iOS app delivers the workouts |
 | 9206 / 9207 / 9208 | the Withings, Oura or Hevy sync keeps succeeding without storing a row for 7 days, 48 hours or 14 days |
 | 9209 | the openGym sync failed the configured number of times in a row, including a run with a refused workout |
 | 9210 | the openGym sync keeps succeeding without storing a new or changed workout for 14 days |
@@ -707,7 +708,7 @@ an identity, so a health check needs no credentials.
 | `/api/v1/category-samples` | GET | HealthKit category samples |
 | `/api/v1/preferences/front-page-heroes` | PUT | The four numbers on the front page |
 | `/api/v1/preferences/max-heart-rate` | GET/PUT | Maximum heart rate for the zone split |
-| `/api/v1/preferences/units` | GET/PUT | Units of measure the dashboard shows; stored values and the other endpoints stay metric |
+| `/api/v1/preferences/units` | GET/PUT | Units of measure the dashboard shows; stored values and the other endpoints are not affected |
 | `/api/v1/preferences/birth-date` | GET/PUT | Date of birth, used to estimate the maximum when none is set |
 | `/api/v1/source-priority` | GET/PUT | Source priority configuration |
 | `/api/v1/source-priority/{category}` | DELETE | Remove one category's rule |

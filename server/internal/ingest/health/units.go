@@ -27,6 +27,9 @@ var canonicalUnit = map[string]string{
 	"distance_cycling":           "m",
 	"distance_swimming":          "m",
 	"height":                     "m",
+	"weight_body_mass":           "kg",
+	"lean_body_mass":             "kg",
+	"dietary_energy_consumed":    "kcal",
 }
 
 // unitFactor gives the factor from a delivered unit to the canonical one. A
@@ -45,6 +48,8 @@ var unitFactor = map[[2]string]float64{
 	{"ft", "m"}:          0.3048,
 	{"in", "m"}:          0.0254,
 	{"cm", "m"}:          0.01,
+	{"lb", "kg"}:         0.45359237,
+	{"lbs", "kg"}:        0.45359237,
 }
 
 // workoutQuantity returns a workout quantity in the unit workouts are stored in:
