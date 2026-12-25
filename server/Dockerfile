@@ -5,7 +5,7 @@
 # Pinned to the build host's architecture: the output is JavaScript, identical
 # for every target, so building it once per target platform would only cost
 # time.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:26-alpine AS frontend
 WORKDIR /build
 COPY web/package.json web/package-lock.json ./
 # The cache mount survives between builds on a persistent builder, so a
