@@ -559,24 +559,14 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 		}
 
 		// Extract quantity fields
-		if w.ActiveEnergyBurned != nil {
-			row.ActiveEnergyBurned = &w.ActiveEnergyBurned.Qty
-			row.ActiveEnergyUnits = w.ActiveEnergyBurned.Units
-		}
-		if w.TotalEnergy != nil {
-			row.TotalEnergy = &w.TotalEnergy.Qty
-			row.TotalEnergyUnits = w.TotalEnergy.Units
-		}
+		row.ActiveEnergyBurned, row.ActiveEnergyUnits = workoutQuantity(w.ActiveEnergyBurned)
+		row.TotalEnergy, row.TotalEnergyUnits = workoutQuantity(w.TotalEnergy)
 		if w.Distance != nil {
 			row.Distance = &w.Distance.Qty
 			row.DistanceUnits = w.Distance.Units
 		}
-		if w.ElevationUp != nil {
-			row.ElevationUp = &w.ElevationUp.Qty
-		}
-		if w.ElevationDown != nil {
-			row.ElevationDown = &w.ElevationDown.Qty
-		}
+		row.ElevationUp, _ = workoutQuantity(w.ElevationUp)
+		row.ElevationDown, _ = workoutQuantity(w.ElevationDown)
 
 		// Extract HR summary
 		if w.HeartRate != nil {

@@ -47,6 +47,25 @@ var unitFactor = map[[2]string]float64{
 	{"cm", "m"}:          0.01,
 }
 
+// workoutQuantity returns a workout quantity in the unit workouts are stored in:
+// energy in kcal, elevation in m. Queries sum workout energy without reading its
+// unit, and elevation has no unit column. Any other unit is kept as delivered.
+func workoutQuantity(q *models.Quantity) (*float64, string) {
+	if q == nil {
+		return nil, ""
+	}
+	v := q.Qty
+	switch q.Units {
+	case "kJ":
+		v *= unitFactor[[2]string{"kJ", "kcal"}]
+		return &v, "kcal"
+	case "ft":
+		v *= unitFactor[[2]string{"ft", "m"}]
+		return &v, "m"
+	}
+	return &v, q.Units
+}
+
 // normalizeUnits rewrites a row into the canonical unit of its metric and
 // reports whether it did. A metric without a canonical unit, a row that already
 // carries it, and a pair with no known factor are all left alone; the caller

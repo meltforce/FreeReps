@@ -143,3 +143,29 @@ func TestNormalizeUnitsScalesMinAvgMax(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkoutQuantity guards the training summary, which adds workout energy up
+// without reading its unit: a kJ value stored as delivered counts 4.184 times.
+// Elevation has no unit column, so feet stored as delivered read as metres.
+func TestWorkoutQuantity(t *testing.T) {
+	for _, tt := range []struct {
+		in    *models.Quantity
+		want  *float64
+		units string
+	}{
+		{&models.Quantity{Qty: 418.4, Units: "kJ"}, f(100), "kcal"},
+		{&models.Quantity{Qty: 100, Units: "kcal"}, f(100), "kcal"},
+		{&models.Quantity{Qty: 100, Units: "ft"}, f(30.48), "m"},
+		{&models.Quantity{Qty: 100, Units: "m"}, f(100), "m"},
+		{&models.Quantity{Qty: 100, Units: "J"}, f(100), "J"},
+		{nil, nil, ""},
+	} {
+		got, units := workoutQuantity(tt.in)
+		if (got == nil) != (tt.want == nil) || units != tt.units {
+			t.Fatalf("workoutQuantity(%+v) = %v, %q", tt.in, got, units)
+		}
+		if got != nil && math.Abs(*got-*tt.want) > 1e-9 {
+			t.Errorf("workoutQuantity(%+v) = %v, want %v", tt.in, *got, *tt.want)
+		}
+	}
+}
