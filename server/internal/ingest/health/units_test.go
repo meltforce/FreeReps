@@ -114,6 +114,14 @@ func TestNormalizeUnits(t *testing.T) {
 			converted: true,
 		},
 		{
+			// Without it a day adds milligrams to grams.
+			name:      "a macronutrient in milligrams becomes grams",
+			row:       models.HealthMetricRow{MetricName: "dietary_protein", Units: "mg", Qty: f(500)},
+			wantQty:   0.5,
+			wantUnits: "g",
+			converted: true,
+		},
+		{
 			name:      "an unknown unit is stored as delivered and reported",
 			row:       models.HealthMetricRow{MetricName: "active_energy", Units: "J", Qty: f(4184)},
 			wantQty:   4184,

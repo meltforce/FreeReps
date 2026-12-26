@@ -4,6 +4,7 @@ package storage
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -136,5 +137,36 @@ func TestNutritionDaysUseOneSourcePerLocalDay(t *testing.T) {
 	got := days["2026-03-01"].Protein
 	if got == nil || (*got != 20 && *got != 50) {
 		t.Fatalf("protein = %v, want the rows of one source (20 or 50)", deref(got))
+	}
+}
+
+// TestNutritionDaysConvertStoredUnits catches rows in two units being added up
+// as they are, and a unit without a known factor being shown as grams.
+func TestNutritionDaysConvertStoredUnits(t *testing.T) {
+	in := func(units string, row models.HealthMetricRow) models.HealthMetricRow {
+		row.Units = units
+		return row
+	}
+	db := nutritionTestDB(t,
+		in("g", intake(t, "2026-03-01T08:00:00Z", "dietary_protein", "", 10)),
+		in("mg", intake(t, "2026-03-01T12:00:00Z", "dietary_protein", "", 500)),
+		in("kcal", intake(t, "2026-03-01T08:00:00Z", "dietary_energy_consumed", "", 100)),
+		in("kJ", intake(t, "2026-03-01T12:00:00Z", "dietary_energy_consumed", "", 418.4)),
+		in("cup", intake(t, "2026-03-02T12:00:00Z", "dietary_protein", "", 2)),
+	)
+	days := nutritionDays(t, db, "2026-03-01", "2026-03-02", "UTC")
+	for what, v := range map[string]struct {
+		got  *float64
+		want float64
+	}{
+		"protein": {days["2026-03-01"].Protein, 10.5},
+		"energy":  {days["2026-03-01"].EnergyKcal, 200},
+	} {
+		if v.got == nil || math.Abs(*v.got-v.want) > 1e-6 {
+			t.Errorf("%s = %v, want %v", what, deref(v.got), v.want)
+		}
+	}
+	if got := days["2026-03-02"].Protein; got != nil {
+		t.Errorf("protein in an unsupported unit = %v, want nil", *got)
 	}
 }
