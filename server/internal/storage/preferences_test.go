@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestUnitPreferencesValidate(t *testing.T) {
 	if err := DefaultUnits.Validate(); err != nil {
 		t.Errorf("defaults rejected: %v", err)
 	}
-	if err := (UnitPreferences{Distance: "mi", Swimming: "yd", Weight: "lb", Energy: "Cal"}).Validate(); err != nil {
+	if err := (UnitPreferences{Distance: "mi", Swimming: "yd", Weight: "lb", Energy: "Cal", Elevation: "ft", Speed: "mph", Temperature: "°F"}).Validate(); err != nil {
 		t.Errorf("imperial units rejected: %v", err)
 	}
 	for _, change := range []func(*UnitPreferences){
@@ -72,11 +73,29 @@ func TestUnitPreferencesValidate(t *testing.T) {
 		func(u *UnitPreferences) { u.Swimming = "" },
 		func(u *UnitPreferences) { u.Weight = "st" },
 		func(u *UnitPreferences) { u.Energy = "cal" },
+		func(u *UnitPreferences) { u.Elevation = "yd" },
+		func(u *UnitPreferences) { u.Speed = "min/mi" },
+		func(u *UnitPreferences) { u.Temperature = "K" },
 	} {
 		u := DefaultUnits
 		change(&u)
 		if u.Validate() == nil {
 			t.Errorf("%+v accepted", u)
 		}
+	}
+}
+
+// TestLegacyUnits preserves the user's previous choices when new fields are absent.
+func TestLegacyUnits(t *testing.T) {
+	u := DefaultUnits
+	if err := json.Unmarshal([]byte(`{"distance":"mi","weight":"lb","energy":"Cal","swimming":"yd"}`), &u); err != nil {
+		t.Fatal(err)
+	}
+	if u.Distance != "mi" || u.Elevation != "m" || u.Speed != "m/s" || u.Temperature != "°C" {
+		t.Fatalf("unexpected defaults: %+v", u)
+	}
+	u.Speed = "km/h"
+	if err := u.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

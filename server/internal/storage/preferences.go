@@ -29,14 +29,20 @@ const PrefUnits = "units"
 
 // UnitPreferences is the value of PrefUnits.
 type UnitPreferences struct {
-	Distance string `json:"distance"`
-	Swimming string `json:"swimming"`
-	Weight   string `json:"weight"`
-	Energy   string `json:"energy"`
+	Distance    string `json:"distance"`
+	Swimming    string `json:"swimming"`
+	Weight      string `json:"weight"`
+	Energy      string `json:"energy"`
+	Elevation   string `json:"elevation"`
+	Speed       string `json:"speed"`
+	Temperature string `json:"temperature"`
 }
 
 // DefaultUnits applies to every field the user has not set.
-var DefaultUnits = UnitPreferences{Distance: "km", Swimming: "m", Weight: "kg", Energy: "kcal"}
+var DefaultUnits = UnitPreferences{
+	Distance: "km", Swimming: "m", Weight: "kg", Energy: "kcal",
+	Elevation: "m", Speed: "m/s", Temperature: "°C",
+}
 
 // Validate rejects a unit the dashboard has no conversion for: it would label
 // metric figures with the unknown name.
@@ -46,10 +52,15 @@ func (u UnitPreferences) Validate() error {
 		{"swimming", u.Swimming, "m", "yd"},
 		{"weight", u.Weight, "kg", "lb"},
 		{"energy", u.Energy, "kcal", "Cal"},
+		{"elevation", u.Elevation, "m", "ft"},
+		{"temperature", u.Temperature, "°C", "°F"},
 	} {
 		if f.got != f.metric && f.got != f.other {
 			return fmt.Errorf("%s must be %q or %q", f.name, f.metric, f.other)
 		}
+	}
+	if u.Speed != "m/s" && u.Speed != "km/h" && u.Speed != "mph" {
+		return errors.New("speed must be m/s, km/h or mph")
 	}
 	return nil
 }

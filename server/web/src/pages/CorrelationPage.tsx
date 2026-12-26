@@ -9,7 +9,7 @@ import Scatter from "../components/correlation/Scatter";
 import { useAvailableMetrics } from "../hooks/useMetrics";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 import { formatNumber, MINUS } from "../utils/format";
-import { withUnit } from "../utils/units";
+import { displayReading, type DisplayScale, withUnit } from "../utils/units";
 import { linearRegression, pearsonR } from "../utils/stats";
 import { queryMessage, queryState } from "../utils/queryState";
 
@@ -63,7 +63,7 @@ export default function CorrelationPage() {
     const xs = xQuery.data ?? [];
     const ys = yQuery.data ?? [];
     return LAGS.map((l) => {
-      const pairs = pairWithLag(xs, ys, l, xMeta?.multiplier ?? 1, yMeta?.multiplier ?? 1);
+      const pairs = pairWithLag(xs, ys, l, xMeta, yMeta);
       return { lag: l, pairs, r: pearsonR(pairs.map((p) => p.x), pairs.map((p) => p.y)) };
     });
   }, [xQuery.data, yQuery.data, xMeta, yMeta]);
@@ -519,12 +519,12 @@ function pairWithLag(
   xs: TimeSeriesPoint[],
   ys: TimeSeriesPoint[],
   lag: number,
-  xMultiplier: number,
-  yMultiplier: number,
+  xScale?: DisplayScale,
+  yScale?: DisplayScale,
 ): { x: number; y: number }[] {
   const yByDay = new Map<string, number>();
   for (const p of ys) {
-    if (p.avg != null) yByDay.set(dayKey(p.time), p.avg * yMultiplier);
+    if (p.avg != null) yByDay.set(dayKey(p.time), displayReading(p.avg, yScale));
   }
 
   const pairs: { x: number; y: number }[] = [];
@@ -533,7 +533,7 @@ function pairWithLag(
     const shifted = new Date(p.time);
     shifted.setDate(shifted.getDate() + lag);
     const y = yByDay.get(dayKey(shifted.toISOString()));
-    if (y != null) pairs.push({ x: p.avg * xMultiplier, y });
+    if (y != null) pairs.push({ x: displayReading(p.avg, xScale), y });
   }
   return pairs;
 }

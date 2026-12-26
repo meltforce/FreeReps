@@ -223,6 +223,8 @@ export interface FrontPageMetric {
   unit: string;
   is_cumulative: boolean;
   multiplier: number;
+  /** Applied locally to absolute readings only. */
+  offset?: number;
   source: string;
   time: string;
   latest: number | null;

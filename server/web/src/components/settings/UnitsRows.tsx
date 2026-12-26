@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { saveUnits } from "../../api";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { UNITS_KEY, useUnitsQuery } from "../../hooks/useUnits";
 import type { UnitPreferences } from "../../utils/units";
 import { Row } from "./parts";
@@ -12,12 +13,16 @@ const CHOICES: {
 }[] = [
   { key: "distance", label: "Distance", options: [{ value: "km", label: "km" }, { value: "mi", label: "mi" }] },
   { key: "swimming", label: "Swimming", options: [{ value: "m", label: "m" }, { value: "yd", label: "yd" }] },
+  { key: "elevation", label: "Elevation", options: [{ value: "m", label: "m" }, { value: "ft", label: "ft" }] },
+  { key: "speed", label: "Speed", options: [{ value: "m/s", label: "m/s" }, { value: "km/h", label: "km/h" }, { value: "mph", label: "mph" }] },
+  { key: "temperature", label: "Temperature", options: [{ value: "°C", label: "°C" }, { value: "°F", label: "°F" }] },
   { key: "weight", label: "Weight", options: [{ value: "kg", label: "kg" }, { value: "lb", label: "lb" }] },
   { key: "energy", label: "Energy", options: [{ value: "kcal", label: "kcal" }, { value: "Cal", label: "Cal" }] },
 ];
 
 /** Units of measure, saved per user on the server as soon as one is picked. */
 export default function UnitsRows() {
+  const isDesktop = useIsDesktop();
   const queryClient = useQueryClient();
   const query = useUnitsQuery();
   const units = query.data;
@@ -25,7 +30,7 @@ export default function UnitsRows() {
   const [error, setError] = useState<string | null>(null);
 
   async function pick(key: keyof UnitPreferences, value: string) {
-    // A save writes all four units, so it needs the stored ones first.
+    // A save writes all units, so it needs the stored ones first.
     if (!units) return;
     const next = { ...units, [key]: value } as UnitPreferences;
     setSaving(true);
@@ -42,7 +47,7 @@ export default function UnitsRows() {
   }
 
   return (
-    <Row label="Units of measure">
+    <Row label="Units of measure" labelWidth={isDesktop ? 180 : 80}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 28px" }}>
         {CHOICES.map((c) => (
           <div key={c.key}>
@@ -77,7 +82,7 @@ export default function UnitsRows() {
         {error ??
           (query.isError
             ? "The stored units could not be loaded. Reload the page to change them."
-            : "Changes what this dashboard shows and exports. Stored values, the API and MCP are not affected.")}
+            : "Running pace follows the distance unit. These choices apply to the dashboard and exports. Stored values, the API and MCP are not affected.")}
       </p>
     </Row>
   );

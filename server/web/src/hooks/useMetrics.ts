@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { fetchAvailableMetrics, type MetricMeta } from "../api";
-import { displayUnit } from "../utils/units";
+import { displayUnit, type DisplayScale } from "../utils/units";
 import { useUnits } from "./useUnits";
 
 function fallbackLabel(m: MetricMeta): string {
@@ -12,13 +12,12 @@ function fallbackLabel(m: MetricMeta): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export interface MetricOption {
+export interface MetricOption extends DisplayScale {
   value: string;
   label: string;
   unit: string;
   category: string;
   isCumulative: boolean;
-  multiplier: number;
   visible: boolean;
 }
 
