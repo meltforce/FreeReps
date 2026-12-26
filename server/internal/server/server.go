@@ -282,6 +282,7 @@ func (s *Server) routes() {
 		r.Get("/api/v1/metrics/latest", s.handleLatestMetrics)
 		r.Get("/api/v1/metrics", s.handleQueryMetrics)
 		r.Get("/api/v1/sleep", s.handleQuerySleep)
+		r.Get("/api/v1/nutrition", s.handleNutrition)
 		r.Get("/api/v1/workouts", s.handleQueryWorkouts)
 		r.Get("/api/v1/workouts/zones", s.handleWorkoutZones)
 		r.Get("/api/v1/workouts/{id}", s.handleGetWorkout)
@@ -298,6 +299,8 @@ func (s *Server) routes() {
 		r.Put("/api/v1/preferences/max-heart-rate", s.handleSaveMaxHeartRate)
 		r.Get("/api/v1/preferences/units", s.handleUnits)
 		r.Put("/api/v1/preferences/units", s.handleSaveUnits)
+		r.Get("/api/v1/preferences/nutrition-page", s.handleNutritionPage)
+		r.Put("/api/v1/preferences/nutrition-page", s.handleSaveNutritionPage)
 		r.Get("/api/v1/preferences/birth-date", s.handleBirthDate)
 		r.Put("/api/v1/preferences/birth-date", s.handleSaveBirthDate)
 

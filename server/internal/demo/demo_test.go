@@ -291,3 +291,30 @@ func TestStrengthExercisesResolveToTheCatalog(t *testing.T) {
 		}
 	}
 }
+
+// TestNutritionHasGaps catches demo data that no longer shows the states the
+// nutrition page has to tell apart: a full day, a day without an entry and a
+// day with calories alone.
+func TestNutritionHasGaps(t *testing.T) {
+	end := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	perDay := map[string]map[string]bool{}
+	for _, r := range generateNutrition(end.AddDate(0, 0, -daysBack), end) {
+		day := r.Time.Format(time.DateOnly)
+		if perDay[day] == nil {
+			perDay[day] = map[string]bool{}
+		}
+		perDay[day][r.MetricName] = true
+	}
+	full, partial := 0, 0
+	for _, metrics := range perDay {
+		switch len(metrics) {
+		case 4:
+			full++
+		case 1:
+			partial++
+		}
+	}
+	if full < 60 || partial == 0 || len(perDay) == daysBack {
+		t.Errorf("%d full days, %d with calories alone, %d of %d with an entry", full, partial, len(perDay), daysBack)
+	}
+}

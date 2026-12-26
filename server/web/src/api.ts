@@ -410,6 +410,46 @@ export async function fetchSleep(
   return res.json();
 }
 
+// --- Nutrition ---
+
+/** One local calendar day. null means nothing was recorded, not zero. */
+export interface NutritionDay {
+  date: string;
+  energy_kcal: number | null;
+  protein_g: number | null;
+  carbohydrates_g: number | null;
+  fat_g: number | null;
+}
+
+export async function fetchNutrition(
+  start: string,
+  end: string,
+  tz: string
+): Promise<{ days: NutritionDay[] }> {
+  const params = new URLSearchParams({ start, end, tz });
+  const res = await fetch(`${BASE}/nutrition?${params}`);
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+  return res.json();
+}
+
+export async function fetchNutritionPage(): Promise<{ visible: boolean }> {
+  const res = await fetch(`${BASE}/preferences/nutrition-page`);
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+  return res.json();
+}
+
+export async function saveNutritionPage(visible: boolean): Promise<void> {
+  const res = await fetch(`${BASE}/preferences/nutrition-page`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ visible }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `${res.status}: ${res.statusText}`);
+  }
+}
+
 // --- Workouts ---
 
 export interface Workout {

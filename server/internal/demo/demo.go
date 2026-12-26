@@ -31,7 +31,7 @@ func Seed(ctx context.Context, db *storage.DB, log *slog.Logger) error {
 	log.Info("demo: seeding database", "days", daysBack, "start", start.Format("2006-01-02"))
 
 	// Health metrics (batch to stay under PostgreSQL 65535 param limit; 12 params/row → 5000 rows/batch)
-	metrics := generateHealthMetrics(rng, start, now)
+	metrics := append(generateHealthMetrics(rng, start, now), generateNutrition(start, now)...)
 	var totalInserted int64
 	const metricBatchSize = 5000
 	for i := 0; i < len(metrics); i += metricBatchSize {
@@ -255,6 +255,53 @@ func generateHealthMetrics(rng *rand.Rand, start, end time.Time) []models.Health
 		}
 	}
 
+	return rows
+}
+
+// generateNutrition creates the calories and macronutrients of three meals and
+// a snack per day. Every ninth day has no entry and every eleventh has calories
+// alone, because people skip days in a food diary and the dashboard shows such
+// gaps as not recorded. The last day is a full one, so that the page has
+// figures one day back from an empty today.
+//
+// It has its own rng: draws from the shared one would change all demo data that
+// is generated after it.
+func generateNutrition(start, end time.Time) []models.HealthMetricRow {
+	rng := rand.New(rand.NewSource(randSeed + 1))
+	meals := []struct {
+		hour                 int
+		protein, carbs, fats float64
+	}{
+		{7, 25, 60, 15}, {12, 40, 80, 25}, {16, 10, 35, 8}, {19, 45, 75, 28},
+	}
+
+	var rows []models.HealthMetricRow
+	add := func(t time.Time, name, units string, value float64) {
+		rows = append(rows, models.HealthMetricRow{
+			Time: t, UserID: userID, MetricName: name, Source: source, Units: units,
+			Qty: floatPtr(math.Round(value)),
+		})
+	}
+	day := 0
+	for d := start; d.Before(end); d = d.AddDate(0, 0, 1) {
+		day++
+		for _, m := range meals {
+			protein := m.protein * (0.7 + rng.Float64()*0.6)
+			carbs := m.carbs * (0.7 + rng.Float64()*0.6)
+			fat := m.fats * (0.7 + rng.Float64()*0.6)
+			if day%9 == 4 {
+				continue
+			}
+			t := d.Add(time.Duration(m.hour) * time.Hour)
+			add(t, "dietary_energy_consumed", "kcal", 4*protein+4*carbs+9*fat)
+			if day%11 == 6 {
+				continue
+			}
+			add(t, "dietary_protein", "g", protein)
+			add(t, "dietary_carbohydrates", "g", carbs)
+			add(t, "dietary_fat_total", "g", fat)
+		}
+	}
 	return rows
 }
 

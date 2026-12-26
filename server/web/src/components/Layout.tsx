@@ -4,8 +4,17 @@ import type { ReactNode } from "react";
 import { fetchMe } from "../api";
 import { canSignOut, signOut } from "../auth";
 import { useIsDesktop } from "../hooks/useMediaQuery";
+import { useNutritionPage } from "../hooks/useNutritionPage";
 
-const NAV_ITEMS = [
+interface NavItem {
+  to: string;
+  label: string;
+  end?: boolean;
+}
+
+const NUTRITION_ITEM: NavItem = { to: "/nutrition", label: "Nutrition" };
+
+const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Today", end: true },
   { to: "/sleep", label: "Sleep" },
   { to: "/workouts", label: "Workouts" },
@@ -15,7 +24,8 @@ const NAV_ITEMS = [
 ];
 
 /* Metrics and Correlations are absent: they need width the phone does not have,
-   so below 768px they stay reachable by URL only. Settings sits under More. */
+   so below 768px they stay reachable by URL only. Settings sits under More.
+   Nutrition is linked from Today, because the bar has room for five. */
 const TAB_ITEMS = [
   { to: "/", label: "Today", end: true },
   { to: "/sleep", label: "Sleep" },
@@ -31,6 +41,12 @@ export default function Layout({ children }: { children: ReactNode }) {
     queryFn: fetchMe,
     staleTime: 5 * 60 * 1000,
   });
+  const nutrition = useNutritionPage();
+  const navItems = nutrition.listed
+    ? NAV_ITEMS.flatMap((item) =>
+        item.to === "/workouts" ? [item, NUTRITION_ITEM] : [item],
+      )
+    : NAV_ITEMS;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -41,7 +57,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Link to="/" className="nav-brand">
             FreeReps
           </Link>
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end}>
               {item.label}
             </NavLink>

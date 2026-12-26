@@ -21,6 +21,9 @@ as an MCP server for LLMs.
   with an overlay, Pearson r, and r recomputed at four lags from one payload
 - **Sleep** — hypnogram, stage composition, and HR, HRV and SpO2 through the
   night
+- **Nutrition** — calories, protein, carbohydrates and fat per local calendar
+  day, with days that have no entry shown as not recorded; listed once there is
+  intake data
 - **Workouts** — heart rate zones against a maximum the user sets or FreeReps
   estimates from a date of birth, the GPS route on a map, and the sets of a
   strength session
@@ -694,6 +697,7 @@ an identity, so a health check needs no credentials.
 | `/api/v1/allowlist` | GET | Metric allowlist, `enabled` resolved for the calling user |
 | `/api/v1/metrics/enabled` | PUT | Save per-user ingest enablement |
 | `/api/v1/sleep` | GET | Sleep sessions + stages |
+| `/api/v1/nutrition` | GET | Calories and macronutrients per calendar day; takes `start` and `end` (`YYYY-MM-DD`) and `tz`, an IANA zone name |
 | `/api/v1/workouts` | GET | Workout list with filters |
 | `/api/v1/workouts/zones` | GET | Heart rate zone distribution |
 | `/api/v1/workouts/{id}` | GET | Workout detail |
@@ -709,6 +713,7 @@ an identity, so a health check needs no credentials.
 | `/api/v1/preferences/front-page-heroes` | PUT | The four numbers on the front page |
 | `/api/v1/preferences/max-heart-rate` | GET/PUT | Maximum heart rate for the zone split |
 | `/api/v1/preferences/units` | GET/PUT | Units of measure the dashboard shows; stored values and the other endpoints are not affected |
+| `/api/v1/preferences/nutrition-page` | GET/PUT | Whether the dashboard lists the nutrition page |
 | `/api/v1/preferences/birth-date` | GET/PUT | Date of birth, used to estimate the maximum when none is set |
 | `/api/v1/source-priority` | GET/PUT | Source priority configuration |
 | `/api/v1/source-priority/{category}` | DELETE | Remove one category's rule |
