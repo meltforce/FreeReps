@@ -116,6 +116,9 @@
 /* Dark ground: the same tokens re-pointed. Ink and ground swap, the neutral
    ramp inverts, and the accent lifts so it holds contrast on the dark ground. */
 [data-theme="dark"] {
+  /* For what the browser draws itself, such as the calendar icon of a date
+     field, which is black without it. */
+  color-scheme: dark;
   --color-bg: #171c20;
   --color-surface: #1f262b;
   --color-text: #e7ebed;
@@ -155,6 +158,7 @@
 
 @media (prefers-color-scheme: dark) {
   [data-theme="auto"] {
+    color-scheme: dark;
     --color-bg: #171c20;
     --color-surface: #1f262b;
     --color-text: #e7ebed;

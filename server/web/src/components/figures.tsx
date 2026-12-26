@@ -79,7 +79,15 @@ export function HeroCell({
 }
 
 /** The phone version of HeroCell. */
-export function MobileStat({ label, value }: { label: string; value: ReactNode }) {
+export function MobileStat({
+  label,
+  value,
+  meta,
+}: {
+  label: string;
+  value: ReactNode;
+  meta?: ReactNode;
+}) {
   return (
     <div
       className="page-x"
@@ -100,6 +108,17 @@ export function MobileStat({ label, value }: { label: string; value: ReactNode }
       >
         {value}
       </div>
+      {meta ? (
+        <div
+          style={{
+            font: "400 11px var(--font-body)",
+            color: "var(--color-neutral-600)",
+            marginTop: 6,
+          }}
+        >
+          {meta}
+        </div>
+      ) : null}
     </div>
   );
 }

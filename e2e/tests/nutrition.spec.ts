@@ -35,6 +35,8 @@ for (const width of [390, 1280]) {
     await expect(figures.getByText("Not recorded", { exact: true })).toHaveCount(4);
     if (width === 1280) {
       await expect(figures).toContainText("1 500 kcal on average over 2 recorded days");
+    } else {
+      await expect(figures).toContainText("Average 1 500 kcal · 2 days");
     }
 
     const row = (i: number) => page.locator(`tr[data-day="${days[i].date}"]`);
@@ -138,3 +140,18 @@ test("calories can be a hero number", async ({ page }) => {
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect.poll(() => saved).toContain("dietary_energy_consumed");
 });
+
+// Catches the browser drawing its part of a date field, the calendar icon, in
+// black on the dark ground.
+for (const [name, scheme, stored, want] of [
+  ["dark by choice", "light", "dark", "dark"],
+  ["dark by system", "dark", "auto", "dark"],
+  ["light by choice", "dark", "light", "normal"],
+] as const) {
+  test(`date fields follow the theme: ${name}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.addInitScript((theme) => localStorage.setItem("freereps.theme", theme), stored);
+    await page.goto("/nutrition");
+    await expect(page.getByLabel("Day", { exact: true })).toHaveCSS("color-scheme", want);
+  });
+}

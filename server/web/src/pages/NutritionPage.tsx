@@ -235,6 +235,7 @@ function DayFigures({
     >
       {nutrients.map((n) => {
         const value = day?.[n.key];
+        const average = averageOfRecorded(days, n.key, today);
         if (!isDesktop) {
           return (
             <MobileStat
@@ -247,10 +248,14 @@ function DayFigures({
                   <NotRecorded size={15} />
                 )
               }
+              meta={
+                average
+                  ? `Average ${formatNumber(average.value, 0)} ${n.unit} · ${average.count} ${average.count === 1 ? "day" : "days"}`
+                  : "No average"
+              }
             />
           );
         }
-        const average = averageOfRecorded(days, n.key, today);
         return (
           <HeroCell
             key={n.key}
