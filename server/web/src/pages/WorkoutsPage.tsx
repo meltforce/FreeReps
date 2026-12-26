@@ -386,6 +386,7 @@ function WorkoutTable({
               <tr
                 key={w.ID}
                 style={{ cursor: "pointer" }}
+                data-workout-id={w.ID}
                 onClick={() => onOpen(w.ID)}
               >
                 <td className="num" style={{ fontSize: 12.5 }}>
@@ -479,6 +480,7 @@ function WorkoutCards({
                 borderBottom: "1px solid var(--color-divider)",
                 cursor: "pointer",
               }}
+              data-workout-id={w.ID}
               onClick={() => onOpen(w.ID)}
             >
               <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>

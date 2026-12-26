@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/claude/freereps/internal/models"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // alphaWorkoutNamespace is the UUID namespace for deterministic synthetic Alpha workout IDs.
@@ -303,6 +305,7 @@ func (db *DB) InsertWorkoutRoutes(ctx context.Context, rows []models.WorkoutRout
 // WorkoutDetail is a workout with its HR and route data.
 type WorkoutDetail struct {
 	models.WorkoutRow
+	session       *SetSessionInfo
 	HeartRateData []models.WorkoutHRRow
 	RouteData     []models.WorkoutRouteRow
 }
@@ -372,6 +375,9 @@ func (db *DB) GetWorkout(ctx context.Context, workoutID uuid.UUID, userID int) (
 		&w.ActiveEnergyBurned, &w.ActiveEnergyUnits, &w.TotalEnergy, &w.TotalEnergyUnits,
 		&w.Distance, &w.DistanceUnits, &w.AvgHeartRate, &w.MaxHeartRate, &w.MinHeartRate,
 		&w.ElevationUp, &w.ElevationDown, &w.RawJSON)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return db.syntheticDetail(ctx, workoutID, userID)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("querying workout: %w", err)
 	}
@@ -535,29 +541,52 @@ func (db *DB) QueryWorkoutsMerged(ctx context.Context, start, end time.Time, use
 		if nameFilter != "" && nameFilter != syntheticWorkoutName {
 			continue
 		}
-		sessionEnd := syntheticWorkoutEnd(a)
-		source := a.Source
-		if source == "" {
-			source = "Alpha Progression"
-		}
-		workouts = append(workouts, models.WorkoutRow{
-			ID:               syntheticWorkoutID(a),
-			UserID:           userID,
-			Name:             syntheticWorkoutName,
-			Source:           source,
-			Sources:          []string{source},
-			RecordedBy:       models.RecordedBy(source, []string{source}),
-			StartTime:        a.SessionDate,
-			EndTime:          sessionEnd,
-			DurationSec:      sessionEnd.Sub(a.SessionDate).Seconds(),
-			AlphaSessionName: a.SessionName,
-		})
+		workouts = append(workouts, syntheticWorkout(a, userID))
 	}
 
 	sort.Slice(workouts, func(i, j int) bool {
 		return workouts[i].StartTime.After(workouts[j].StartTime)
 	})
 	return workouts, nil
+}
+
+func syntheticWorkout(a SetSessionInfo, userID int) models.WorkoutRow {
+	sessionEnd := syntheticWorkoutEnd(a)
+	source := a.Source
+	if source == "" {
+		source = "Alpha Progression"
+	}
+	return models.WorkoutRow{
+		ID:               syntheticWorkoutID(a),
+		UserID:           userID,
+		Name:             syntheticWorkoutName,
+		Source:           source,
+		Sources:          []string{source},
+		RecordedBy:       models.RecordedBy(source, []string{source}),
+		StartTime:        a.SessionDate,
+		EndTime:          sessionEnd,
+		DurationSec:      sessionEnd.Sub(a.SessionDate).Seconds(),
+		AlphaSessionName: a.SessionName,
+	}
+}
+
+// The list uses deterministic UUIDs for sessions with no workouts row. They
+// cannot be reversed, so compare distinct sessions for this user, including
+// older sessions opened via a saved link outside the current list window.
+func (db *DB) syntheticDetail(ctx context.Context, id uuid.UUID, userID int) (*WorkoutDetail, error) {
+	if id.Version() != 5 {
+		return nil, pgx.ErrNoRows
+	}
+	sessions, err := db.setSessions(ctx, userID, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, session := range sessions {
+		if syntheticWorkoutID(session) == id {
+			return &WorkoutDetail{WorkoutRow: syntheticWorkout(session, userID), session: &session}, nil
+		}
+	}
+	return nil, pgx.ErrNoRows
 }
 
 // parseAlphaDuration parses Alpha Progression duration strings like "1:02 hr".

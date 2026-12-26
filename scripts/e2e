@@ -41,7 +41,7 @@ expect_json() {
 }
 
 http_checks() {
-  local base=${1%/} id
+  local base=${1%/} id workouts
   expect_json "$base/api/v1/version" '.server == "freereps"' "/api/v1/version identifies the server"
   expect_json "$base/api/v1/me" '.login == "local" and .auth_enabled == false' "/api/v1/me is the local user"
   expect_json "$base/api/v1/stats" \
@@ -57,9 +57,17 @@ http_checks() {
   expect_json "$base/api/v1/sleep" '(.sessions | length) >= 1 and all(.sessions[]; .TotalSleep > 0)' \
     "/api/v1/sleep lists sessions"
   expect_json "$base/api/v1/workouts" 'length >= 1 and all(.[]; .DurationSec > 0)' "/api/v1/workouts lists workouts"
-  id=$(get "$base/api/v1/workouts" | jq -r '.[0].ID')
-  get "$base/api/v1/workouts/$id" >/dev/null || fail "GET /api/v1/workouts/$id"
-  echo "ok   /api/v1/workouts/{id} serves one workout"
+  # The most recent workout may be a session from workout_sets alone.
+  # Use a full demo window so the weekday never determines coverage.
+  workouts=$(get "$base/api/v1/workouts?start=2000-01-01")
+  id=$(jq -er 'first(.[] | select(.AvgHeartRate != null) | .ID)' <<<"$workouts")
+  expect_json "$base/api/v1/workouts/$id" ".ID == \"$id\" and (.HeartRateData | length) > 0" "recorded workout has heart rate"
+  # The previous image does not yet support synthetic detail URLs.
+  if [[ "${2:-}" != rollback ]]; then
+    id=$(jq -er 'first(.[] | select(.Source == "demo" and .alpha_session_name != null) | .ID)' <<<"$workouts")
+    expect_json "$base/api/v1/workouts/$id" ".ID == \"$id\" and .alpha_session_name != null" "strength session opens by ID"
+    expect_json "$base/api/v1/workouts/$id/sets" 'length > 0' "strength session has exercises"
+  fi
   get "$base/" | grep -q '<div id="root">' || fail "GET / does not serve the frontend"
   echo "ok   / serves the frontend"
 }
@@ -196,7 +204,7 @@ browser_tests "$base_url"
 if [[ "$upgrade" == 1 ]]; then
   step "3. base image on the migrated schema"
   start "freereps-local:base-${base_sha}" "$base_sha"
-  http_checks "$base_url"
+  http_checks "$base_url" rollback
 fi
 
 echo
