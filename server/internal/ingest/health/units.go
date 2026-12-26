@@ -32,6 +32,9 @@ var canonicalUnit = map[string]string{
 	"weight_body_mass":              "kg",
 	"lean_body_mass":                "kg",
 	"dietary_energy_consumed":       "kcal",
+	"dietary_protein":               "g",
+	"dietary_carbohydrates":         "g",
+	"dietary_fat_total":             "g",
 
 	// Delivered in the unit of the device region. °C is what the iOS app sends.
 	"body_temperature":                 "°C",
@@ -58,6 +61,9 @@ var unitFactor = map[[2]string]float64{
 	{"cm", "m"}:          0.01,
 	{"lb", "kg"}:         0.45359237,
 	{"lbs", "kg"}:        0.45359237,
+	{"mg", "g"}:          0.001,
+	{"kg", "g"}:          1000,
+	{"oz", "g"}:          28.349523125,
 	{"degC", "°C"}:       1,
 	{"degF", "°C"}:       1 / 1.8,
 	{"°F", "°C"}:         1 / 1.8,
