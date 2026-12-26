@@ -7,6 +7,9 @@ export interface UnitPreferences {
   swimming: "m" | "yd";
   weight: "kg" | "lb";
   energy: "kcal" | "Cal";
+  elevation: "m" | "ft";
+  speed: "m/s" | "km/h" | "mph";
+  temperature: "°C" | "°F";
 }
 
 export const DEFAULT_UNITS: UnitPreferences = {
@@ -14,18 +17,28 @@ export const DEFAULT_UNITS: UnitPreferences = {
   swimming: "m",
   weight: "kg",
   energy: "kcal",
+  elevation: "m",
+  speed: "m/s",
+  temperature: "°C",
 };
 
 const KM_PER_MI = 1.609344;
+const M_PER_FT = 0.3048;
 const M_PER_YD = 0.9144;
 const KG_PER_LB = 0.45359237;
 
+export interface DisplayScale {
+  multiplier: number;
+  offset?: number;
+}
+
+/** Absolute readings can have an offset. Deltas, slopes and standard
+ * deviations only use the multiplier, even for an absolute temperature. */
+export function displayReading(value: number, scale?: DisplayScale): number {
+  return value * (scale?.multiplier ?? 1) + (scale?.offset ?? 0);
+}
+
 /**
- * The unit and multiplier a metric is shown with. Every conversion is a pure
- * factor, so readings, differences, slopes and deviations share it. A
- * temperature setting would not fit here: °F needs an offset that must not
- * reach differences.
- *
  * The metric name decides between the two distance settings, because a stride
  * length is stored in m as well. Compound units such as kg/m² stay.
  */
@@ -34,7 +47,18 @@ export function displayUnit(
   unit: string,
   multiplier: number,
   prefs: UnitPreferences,
-): { unit: string; multiplier: number } {
+): DisplayScale & { unit: string } {
+  if ((unit === "°C" || unit === "degC") && prefs.temperature === "°F") {
+    return {
+      unit: "°F",
+      multiplier: multiplier * 1.8,
+      offset: metricName === "oura_temperature_deviation" ? 0 : 32,
+    };
+  }
+  if (unit === "m/s" && ["running_speed", "walking_speed", "cycling_speed"].includes(metricName)) {
+    const factor = { "m/s": 1, "km/h": 3.6, mph: 3.6 / KM_PER_MI }[prefs.speed];
+    return { unit: prefs.speed, multiplier: multiplier * factor };
+  }
   if (unit === "km" && prefs.distance === "mi") {
     return { unit: "mi", multiplier: multiplier / KM_PER_MI };
   }
@@ -55,8 +79,8 @@ export function displayUnit(
  */
 export function formatInUnit(value: number, unit: string): string {
   const v = Math.abs(value);
-  const weight = unit === "kg" || unit === "lb";
-  return formatNumber(value, weight && v >= 100 && v < 1000 ? 1 : undefined);
+  const keepDecimal = unit === "kg" || unit === "lb" || unit === "°F";
+  return formatNumber(value, keepDecimal && v >= 100 && v < 1000 ? 1 : undefined);
 }
 
 /**
@@ -100,4 +124,27 @@ export function formatWeight(kg: number, prefs: UnitPreferences): string {
 /** "Weight (lb)" for axis labels and CSV headers. */
 export function withUnit(label: string, unit: string | undefined): string {
   return unit ? `${label} (${unit})` : label;
+}
+
+/** Only elevation is converted here. Other lengths such as stride stay in metres. */
+export function workoutElevation(metres: number, prefs: UnitPreferences) {
+  return {
+    value: formatNumber(prefs.elevation === "ft" ? metres / M_PER_FT : metres),
+    unit: prefs.elevation,
+  };
+}
+
+/** Total time over total distance, independent of the sampled speed series. */
+export function runningPace(
+  workout: { Name: string; DurationSec: number; Distance: number | null; DistanceUnits: string },
+  prefs: UnitPreferences,
+): { value: string; unit: string } | null {
+  if (!/^(?:(?:indoor|outdoor|trail) )?(?:run|running|laufen)$/i.test(workout.Name)) return null;
+  const km = distanceKm(workout.Distance, workout.DistanceUnits);
+  if (km == null || km <= 0 || !Number.isFinite(km)) return null;
+  const distance = prefs.distance === "mi" ? km / KM_PER_MI : km;
+  const seconds = Math.round(workout.DurationSec / distance);
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const value = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  return { value, unit: `min/${prefs.distance}` };
 }

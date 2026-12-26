@@ -15,7 +15,7 @@ import {
   formatDuration,
   formatNumber,
 } from "../utils/format";
-import { workoutDistance } from "../utils/units";
+import { runningPace, workoutDistance, workoutElevation } from "../utils/units";
 
 export default function WorkoutDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -86,13 +86,13 @@ export default function WorkoutDetailPage() {
   }
   const distance = w.Distance ? workoutDistance(w, units) : null;
   if (distance) stats.push({ label: "Distance", ...distance });
+  const pace = runningPace(w, units);
+  if (pace) stats.push({ label: "Avg pace", ...pace });
   if (w.ElevationUp != null && w.ElevationUp > 0) {
-    stats.push({
-      label: "Elevation",
-      value: formatNumber(w.ElevationUp),
-      unit: "m",
-    });
+    stats.push({ label: "Elevation", ...workoutElevation(w.ElevationUp, units) });
   }
+
+  const columns = isDesktop ? Math.min(stats.length, 6) : 2;
 
   return (
     <>
@@ -117,7 +117,7 @@ export default function WorkoutDetailPage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: `repeat(${isDesktop ? Math.min(stats.length, 6) : 3}, 1fr)`,
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
           borderTop: "2px solid var(--color-text)",
           borderBottom: "2px solid var(--color-text)",
         }}
@@ -136,7 +136,7 @@ export default function WorkoutDetailPage() {
             <div
               className="num"
               style={{
-                font: `800 ${isDesktop ? 44 : 26}px/1 var(--font-heading)`,
+                font: `800 ${isDesktop ? "clamp(24px, 3vw, 44px)" : "26px"}/1 var(--font-heading)`,
                 letterSpacing: "-0.035em",
                 marginTop: isDesktop ? 14 : 8,
               }}
@@ -148,6 +148,8 @@ export default function WorkoutDetailPage() {
                     font: `500 ${isDesktop ? 14 : 11}px var(--font-body)`,
                     color: "var(--color-neutral-600)",
                     marginLeft: 5,
+                    whiteSpace: "nowrap",
+                    display: "inline-block",
                   }}
                 >
                   {s.unit}

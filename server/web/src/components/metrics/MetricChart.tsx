@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { TimeSeriesPoint } from "../../api";
 import { formatDayMonth } from "../../utils/format";
-import { formatTick } from "../../utils/units";
+import { displayReading, type DisplayScale, formatTick } from "../../utils/units";
 
 /* The plot geometry from the design, in viewBox units. The SVG scales
    proportionally, so these stay fixed regardless of the pane's width. */
@@ -14,7 +14,7 @@ const PLOT_TOP = 16;
 
 interface Props {
   points: TimeSeriesPoint[];
-  multiplier: number;
+  scale: DisplayScale | undefined;
   unit: string;
 }
 
@@ -23,10 +23,10 @@ interface Props {
  * the 7-day rolling mean, then the daily value. The band is what turns
  * "62.8 ms" into "62.8 ms, which is high for you".
  */
-export default function MetricChart({ points, multiplier, unit }: Props) {
+export default function MetricChart({ points, scale, unit }: Props) {
   const model = useMemo(
-    () => buildModel(points, multiplier),
-    [points, multiplier],
+    () => buildModel(points, scale),
+    [points, scale],
   );
 
   if (!model) {
@@ -189,10 +189,10 @@ interface ChartModel {
 
 function buildModel(
   points: TimeSeriesPoint[],
-  multiplier: number,
+  scale: DisplayScale | undefined,
 ): ChartModel | null {
   const values = points.map((p) =>
-    p.avg == null ? null : p.avg * multiplier,
+    p.avg == null ? null : displayReading(p.avg, scale),
   );
   const present = values.filter((v): v is number => v != null);
   if (present.length === 0) return null;

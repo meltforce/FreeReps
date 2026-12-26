@@ -3,7 +3,7 @@ import {
   formatDelta,
   formatDeltaPercent,
 } from "../../utils/format";
-import { formatInUnit } from "../../utils/units";
+import { displayReading, formatInUnit } from "../../utils/units";
 
 const CATEGORY_LABEL: Record<string, string> = {
   cardiovascular: "Cardiovascular",
@@ -33,10 +33,10 @@ const CATEGORY_ORDER = [
   "other",
 ];
 
-/** The latest reading with the display multiplier applied. */
+/** The latest reading in the user's units. */
 export function displayValue(m: FrontPageMetric): string {
   if (m.latest == null) return "—";
-  return formatInUnit(m.latest * m.multiplier, m.unit);
+  return formatInUnit(displayReading(m.latest, m), m.unit);
 }
 
 /**
@@ -59,7 +59,7 @@ export function displayDelta(m: FrontPageMetric): string {
 export function displayRange(m: FrontPageMetric): string {
   if (m.range_low == null || m.range_high == null) return "—";
   const [low, high] = [m.range_low, m.range_high].map((v) =>
-    formatInUnit(v * m.multiplier, m.unit),
+    formatInUnit(displayReading(v, m), m.unit),
   );
   return `${low} – ${high}`;
 }

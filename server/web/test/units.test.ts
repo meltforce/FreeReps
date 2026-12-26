@@ -6,14 +6,17 @@ import { energyKcal } from "../src/utils/format.ts";
 import {
   DEFAULT_UNITS,
   displayUnit,
+  displayReading,
   formatInUnit,
   formatTick,
   formatWeight,
   workoutDistance,
+  runningPace,
+  workoutElevation,
   type UnitPreferences,
 } from "../src/utils/units.ts";
 
-const US: UnitPreferences = { distance: "mi", swimming: "yd", weight: "lb", energy: "Cal" };
+const US: UnitPreferences = { ...DEFAULT_UNITS, temperature: "°F", speed: "mph", elevation: "ft", distance: "mi", swimming: "yd", weight: "lb", energy: "Cal" };
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 
@@ -83,4 +86,45 @@ test("set weights and kJ energy", () => {
   assert.equal(formatWeight(100, DEFAULT_UNITS), "100.0 kg");
   near(energyKcal(418.4, "kJ"), 100);
   near(energyKcal(100, "kcal"), 100);
+});
+
+// Detect wrong factors, double conversions and accidental changes to other lengths.
+test("elevation and speed follow independent preferences", () => {
+  assert.deepEqual(workoutElevation(30.48, US), { value: "100", unit: "ft" });
+  assert.equal(workoutElevation(30, DEFAULT_UNITS).unit, "m");
+  for (const name of ["running_speed", "walking_speed", "cycling_speed"]) {
+    const mph = displayUnit(name, "m/s", 1, US);
+    assert.equal(mph.unit, "mph");
+    near(2.68224 * mph.multiplier, 6);
+    near(displayUnit(name, "m/s", 2, { ...US, speed: "km/h" }).multiplier, 7.2);
+    assert.equal(displayUnit(name, "m/s", 1, DEFAULT_UNITS).multiplier, 1);
+  }
+  assert.equal(displayUnit("running_speed", "mph", 1, US).multiplier, 1);
+});
+
+// Pace must round before splitting minutes and seconds and never divide by zero.
+test("running pace uses total duration and distance in the user's unit", () => {
+  const run = { Name: "Running", DurationSec: 600, Distance: 1609.344, DistanceUnits: "m" };
+  assert.deepEqual(runningPace(run, US), { value: "10:00", unit: "min/mi" });
+  assert.deepEqual(runningPace(run, DEFAULT_UNITS), { value: "6:13", unit: "min/km" });
+  assert.equal(runningPace({ ...run, DurationSec: 599.8 }, US)?.value, "10:00");
+  assert.equal(runningPace({ ...run, Name: "Cycling" }, US), null);
+  for (const Distance of [null, 0, -1, Infinity]) assert.equal(runningPace({ ...run, Distance }, US), null);
+  for (const DurationSec of [0, -1, NaN]) assert.equal(runningPace({ ...run, DurationSec }, US), null);
+});
+
+// An offset applied to a delta produces a plausible but false temperature spike.
+test("Fahrenheit distinguishes absolute readings from changes and Oura deviations", () => {
+  for (const name of ["body_temperature", "apple_sleeping_wrist_temperature"]) {
+    const scale = displayUnit(name, "°C", 1, US);
+    assert.equal(scale.unit, "°F");
+    near(displayReading(37, scale), 98.6);
+    near(displayReading(0, scale), 32);
+    near(scale.multiplier, 1.8);
+    near(displayReading(37, displayUnit(name, "°C", 1, DEFAULT_UNITS)), 37);
+  }
+  const deviation = displayUnit("oura_temperature_deviation", "degC", 1, US);
+  near(displayReading(-1, deviation), -1.8);
+  near(displayReading(0, deviation), 0);
+  assert.equal(formatInUnit(100.4, "°F"), "100.4");
 });
