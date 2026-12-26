@@ -27,6 +27,11 @@ const PrefBirthDate = "birth_date"
 // API and MCP are not affected.
 const PrefUnits = "units"
 
+// PrefNutritionPage is whether the dashboard lists the nutrition page. Stored
+// as a JSON boolean; unset means yes, and the page is listed only when there is
+// intake data either way.
+const PrefNutritionPage = "nutrition_page"
+
 // UnitPreferences is the value of PrefUnits.
 type UnitPreferences struct {
 	Distance    string `json:"distance"`

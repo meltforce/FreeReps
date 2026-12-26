@@ -7,6 +7,7 @@ import { test, expect } from "@playwright/test";
 
 const pages = [
   { path: "/sleep", title: "Sleep" },
+  { path: "/nutrition", title: "Nutrition" },
   { path: "/workouts", title: "Workouts" },
   { path: "/metrics", title: "Metrics" },
   { path: "/trends", title: "Trends" },

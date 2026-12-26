@@ -4,6 +4,7 @@ import { useTheme, type ThemePreference } from "../../theme";
 import { formatNumber } from "../../utils/format";
 import BirthDateRow from "./BirthDateRow";
 import MaxHeartRateRow from "./MaxHeartRateRow";
+import NutritionPageRow from "./NutritionPageRow";
 import { MONO, Row, TabHeader } from "./parts";
 import UnitsRows from "./UnitsRows";
 
@@ -60,6 +61,7 @@ export default function IdentityTab() {
       <BirthDateRow />
       <MaxHeartRateRow />
       <UnitsRows />
+      <NutritionPageRow />
 
       <Row label="Appearance">
         <span className="seg">

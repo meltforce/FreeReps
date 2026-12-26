@@ -6,6 +6,7 @@ import DashboardPage from "./pages/DashboardPage";
 
 // Lazy-load heavier pages for code splitting
 const SleepPage = lazy(() => import("./pages/SleepPage"));
+const NutritionPage = lazy(() => import("./pages/NutritionPage"));
 const WorkoutsPage = lazy(() => import("./pages/WorkoutsPage"));
 const WorkoutDetailPage = lazy(() => import("./pages/WorkoutDetailPage"));
 const MetricsPage = lazy(() => import("./pages/MetricsPage"));
@@ -66,6 +67,14 @@ function Shell() {
           element={
             <Page>
               <WorkoutDetailPage />
+            </Page>
+          }
+        />
+        <Route
+          path="/nutrition"
+          element={
+            <Page>
+              <NutritionPage />
             </Page>
           }
         />

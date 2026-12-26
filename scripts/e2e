@@ -62,8 +62,13 @@ http_checks() {
   workouts=$(get "$base/api/v1/workouts?start=2000-01-01")
   id=$(jq -er 'first(.[] | select(.AvgHeartRate != null) | .ID)' <<<"$workouts")
   expect_json "$base/api/v1/workouts/$id" ".ID == \"$id\" and (.HeartRateData | length) > 0" "recorded workout has heart rate"
-  # The previous image does not yet support synthetic detail URLs.
+  # The previous image does not yet support synthetic detail URLs and nutrition.
   if [[ "${2:-}" != rollback ]]; then
+    local window
+    window=$(jq -rn '"start=\(now - 29 * 86400 | strftime("%F"))&end=\(now | strftime("%F"))"')
+    expect_json "$base/api/v1/nutrition?${window}&tz=Europe/Berlin" \
+      '(.days | length) == 30 and any(.days[]; .energy_kcal > 500 and .protein_g > 20) and any(.days[]; .energy_kcal == null)' \
+      "/api/v1/nutrition lists recorded and unrecorded days"
     id=$(jq -er 'first(.[] | select(.Source == "demo" and .alpha_session_name != null) | .ID)' <<<"$workouts")
     expect_json "$base/api/v1/workouts/$id" ".ID == \"$id\" and .alpha_session_name != null" "strength session opens by ID"
     expect_json "$base/api/v1/workouts/$id/sets" 'length > 0' "strength session has exercises"

@@ -14,6 +14,7 @@ import {
   type MetricGroupSection,
 } from "../components/dashboard/metricDisplay";
 import { useIsDesktop } from "../hooks/useMediaQuery";
+import { useNutritionPage } from "../hooks/useNutritionPage";
 import { useFrontPage } from "../hooks/useUnits";
 import { deltaColor } from "../utils/metricDirection";
 import { formatFullDate, formatTimeAgo } from "../utils/format";
@@ -25,6 +26,7 @@ type DashboardRange = (typeof RANGES)[number];
 
 export default function DashboardPage() {
   const isDesktop = useIsDesktop();
+  const nutrition = useNutritionPage();
   const [params, setParams] = useSearchParams();
   const range = (params.get("range") as DashboardRange) ?? "30d";
 
@@ -158,6 +160,16 @@ export default function DashboardPage() {
         <Link to="/trends" className="btn btn-ghost" style={{ fontSize: 12.5 }}>
           Open in Trends →
         </Link>
+        {/* The desktop has it in the navigation. */}
+        {!isDesktop && nutrition.listed ? (
+          <Link
+            to="/nutrition"
+            className="btn btn-ghost"
+            style={{ fontSize: 12.5 }}
+          >
+            Nutrition →
+          </Link>
+        ) : null}
         {/* Correlations needs width the phone does not have, so its entry
             point falls away below the breakpoint. */}
         {isDesktop ? (
