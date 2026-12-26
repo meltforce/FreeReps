@@ -32,6 +32,12 @@ var canonicalUnit = map[string]string{
 	"weight_body_mass":              "kg",
 	"lean_body_mass":                "kg",
 	"dietary_energy_consumed":       "kcal",
+
+	// Delivered in the unit of the device region. °C is what the iOS app sends.
+	"body_temperature":                 "°C",
+	"basal_body_temperature":           "°C",
+	"apple_sleeping_wrist_temperature": "°C",
+	"water_temperature":                "°C",
 }
 
 // unitFactor gives the factor from a delivered unit to the canonical one. A
@@ -52,6 +58,17 @@ var unitFactor = map[[2]string]float64{
 	{"cm", "m"}:          0.01,
 	{"lb", "kg"}:         0.45359237,
 	{"lbs", "kg"}:        0.45359237,
+	{"degC", "°C"}:       1,
+	{"degF", "°C"}:       1 / 1.8,
+	{"°F", "°C"}:         1 / 1.8,
+}
+
+// unitZero is the reading in the delivered unit that stands for zero in the
+// canonical one. It is subtracted before the factor applies. A pair that is
+// absent shares its zero.
+var unitZero = map[[2]string]float64{
+	{"degF", "°C"}: 32,
+	{"°F", "°C"}:   32,
 }
 
 // workoutQuantity returns a workout quantity in the unit workouts are stored in:
@@ -82,13 +99,14 @@ func normalizeUnits(row *models.HealthMetricRow) (converted, unknown bool) {
 	if !ok || row.Units == want {
 		return false, false
 	}
-	factor, ok := unitFactor[[2]string{row.Units, want}]
+	pair := [2]string{row.Units, want}
+	factor, ok := unitFactor[pair]
 	if !ok {
 		return false, true
 	}
 	for _, v := range []*float64{row.Qty, row.MinVal, row.AvgVal, row.MaxVal} {
 		if v != nil {
-			*v *= factor
+			*v = (*v - unitZero[pair]) * factor
 		}
 	}
 	row.Units = want
