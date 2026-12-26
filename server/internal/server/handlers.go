@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/claude/freereps/internal/models"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // handleHealthz reports that the process serves and which commit it was
@@ -43,7 +45,6 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, meResponse{UserInfo: info, AuthEnabled: s.auth != nil})
 }
-
 
 // ClientHeader names the client that posts to /api/v1/ingest. The FreeReps iOS
 // app sends ClientIOSApp; a request without the header is Health Auto Export,
@@ -366,10 +367,18 @@ func (s *Server) handleGetWorkout(w http.ResponseWriter, r *http.Request) {
 
 	detail, err := s.db.GetWorkout(r.Context(), workoutID, uid)
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "workout not found"})
+		writeWorkoutError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
+}
+
+func writeWorkoutError(w http.ResponseWriter, err error) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "workout not found"})
+		return
+	}
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not load workout"})
 }
 
 func (s *Server) handleMetricStats(w http.ResponseWriter, r *http.Request) {
@@ -482,28 +491,12 @@ func (s *Server) handleWorkoutSets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fetch workout to get its date range. For synthetic Alpha-only workouts
-	// that don't exist in the DB, fall back to start/end query params.
-	var windowStart, windowEnd time.Time
 	workout, err := s.db.GetWorkout(r.Context(), workoutID, uid)
 	if err != nil {
-		// Synthetic workout — use query params as fallback.
-		startStr := r.URL.Query().Get("start")
-		endStr := r.URL.Query().Get("end")
-		st, errS := time.Parse(time.RFC3339, startStr)
-		et, errE := time.Parse(time.RFC3339, endStr)
-		if errS != nil || errE != nil {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "workout not found"})
-			return
-		}
-		windowStart = st.Add(-2 * time.Hour)
-		windowEnd = et.Add(2 * time.Hour)
-	} else {
-		windowStart = workout.StartTime.Add(-2 * time.Hour)
-		windowEnd = workout.EndTime.Add(2 * time.Hour)
+		writeWorkoutError(w, err)
+		return
 	}
-
-	sets, err := s.db.QueryWorkoutSets(r.Context(), windowStart, windowEnd, uid, "")
+	sets, err := s.db.SetsForWorkout(r.Context(), workout)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

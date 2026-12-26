@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation, useParams } from "react-router-dom";
-import { fetchMaxHeartRate, fetchWorkoutDetail, type Workout } from "../api";
+import { Link, useParams } from "react-router-dom";
+import { fetchMaxHeartRate, fetchWorkoutDetail } from "../api";
 import PageHeader from "../components/PageHeader";
 import HRTimelineChart from "../components/workouts/HRTimelineChart";
 import HRZoneBars from "../components/workouts/HRZoneBars";
@@ -21,19 +21,10 @@ export default function WorkoutDetailPage() {
   const { id } = useParams<{ id: string }>();
   const isDesktop = useIsDesktop();
   const units = useUnits();
-  const location = useLocation();
-  const routeWorkout = (location.state as { workout?: Workout } | null)?.workout;
-  // Sessions that live only in workout_sets have no row in the workouts table,
-  // so their id cannot be fetched — the list already carries everything shown.
-  const isSynthetic =
-    routeWorkout?.Source === "Alpha Progression" ||
-    routeWorkout?.Source === "Hevy" ||
-    routeWorkout?.Source === "openGym";
-
-  const { data, isLoading, error } = useQuery({
+  const { data: w, isLoading, error } = useQuery({
     queryKey: ["workout", id],
     queryFn: () => fetchWorkoutDetail(id!),
-    enabled: !!id && !isSynthetic,
+    enabled: !!id,
   });
   // The same edges the workout list colours its bars with. Without them the
   // zones were fractions of this session's own peak, which puts an easy run
@@ -41,13 +32,10 @@ export default function WorkoutDetailPage() {
   const zonesQuery = useQuery({
     queryKey: ["max-heart-rate"],
     queryFn: fetchMaxHeartRate,
-    enabled: !isSynthetic,
   });
   const zoneEdges = zonesQuery.data?.zone_edges;
 
-  const w = isSynthetic ? routeWorkout! : data;
-
-  if (!isSynthetic && isLoading) {
+  if (isLoading) {
     return (
       <div className="page-x" style={{ paddingTop: 22 }}>
         <span className="skel" style={{ width: 220, height: 34 }} />
@@ -55,7 +43,7 @@ export default function WorkoutDetailPage() {
     );
   }
 
-  if (!w || (!isSynthetic && error)) {
+  if (!w || error) {
     return (
       <>
         <PageHeader kicker="Workout" title="Not found" />
@@ -69,8 +57,8 @@ export default function WorkoutDetailPage() {
     );
   }
 
-  const hasHR = !isSynthetic && data?.HeartRateData && data.HeartRateData.length > 0;
-  const hasRoute = !isSynthetic && data?.RouteData && data.RouteData.length > 0;
+  const hasHR = w.HeartRateData && w.HeartRateData.length > 0;
+  const hasRoute = w.RouteData && w.RouteData.length > 0;
 
   const stats: { label: string; value: string; unit?: string }[] = [
     { label: "Duration", value: formatDuration(w.DurationSec) },
@@ -175,16 +163,14 @@ export default function WorkoutDetailPage() {
           workoutId={id!}
           workoutName={w.Name}
           alphaSessionName={w.alpha_session_name}
-          workoutStart={isSynthetic ? w.StartTime : undefined}
-          workoutEnd={isSynthetic ? w.EndTime : undefined}
         />
 
-        {hasHR ? <HRTimelineChart hrData={data!.HeartRateData!} zoneEdges={zoneEdges} /> : null}
-        {hasHR ? <HRZoneBars hrData={data!.HeartRateData!} zoneEdges={zoneEdges} /> : null}
+        {hasHR ? <HRTimelineChart hrData={w.HeartRateData!} zoneEdges={zoneEdges} /> : null}
+        {hasHR ? <HRZoneBars hrData={w.HeartRateData!} zoneEdges={zoneEdges} /> : null}
 
         {/* Hidden for indoor or zero-distance workouts: there is no track. */}
         {hasRoute && !w.IsIndoor && (distanceKm(w.Distance, w.DistanceUnits) ?? 0) > 0.1 ? (
-          <RouteMap route={data!.RouteData!} />
+          <RouteMap route={w.RouteData!} />
         ) : null}
       </div>
     </>

@@ -117,6 +117,16 @@ func (db *DB) insertWorkoutSetBatch(ctx context.Context, rows []models.WorkoutSe
 
 // QueryWorkoutSets retrieves workout sets in a date range, optionally filtered by exercise name.
 func (db *DB) QueryWorkoutSets(ctx context.Context, start, end time.Time, userID int, exerciseFilter string) ([]models.WorkoutSetRow, error) {
+	return db.queryWorkoutSets(ctx, start, end, userID, exerciseFilter, nil)
+}
+
+// SetsForWorkout keeps the matching window for recorded workouts. A synthetic
+// workout already identifies one session, even if another starts nearby.
+func (db *DB) SetsForWorkout(ctx context.Context, w *WorkoutDetail) ([]models.WorkoutSetRow, error) {
+	return db.queryWorkoutSets(ctx, w.StartTime.Add(-2*time.Hour), w.EndTime.Add(2*time.Hour), w.UserID, "", w.session)
+}
+
+func (db *DB) queryWorkoutSets(ctx context.Context, start, end time.Time, userID int, exerciseFilter string, session *SetSessionInfo) ([]models.WorkoutSetRow, error) {
 	// The muscle group comes from the exercise catalog: Hevy rows reference it
 	// directly, Alpha and openGym rows reach it through exercise_name_map — keyed
 	// by the source's exercise id where it has one, by the name otherwise.
@@ -135,7 +145,10 @@ func (db *DB) QueryWorkoutSets(ctx context.Context, start, end time.Time, userID
 		        ON t.id = COALESCE(NULLIF(ws.exercise_template_id, ''), m.exercise_template_id)
 		 WHERE ws.session_date >= $1 AND ws.session_date < $2 AND ws.user_id = $3`
 	args := []any{start, end, userID}
-	if exerciseFilter != "" {
+	if session != nil {
+		query += ` AND ws.session_date = $4 AND ws.source = $5 AND ws.external_id = $6 AND ws.session_name = $7`
+		args = append(args, session.SessionDate, session.Source, session.ExternalID, session.SessionName)
+	} else if exerciseFilter != "" {
 		query += ` AND ws.exercise_name ILIKE '%' || $4 || '%'`
 		args = append(args, exerciseFilter)
 	}
@@ -176,12 +189,18 @@ type SetSessionInfo struct {
 // QuerySetSessions returns one row per distinct strength session in a time range,
 // across all sources. QueryWorkoutsMerged turns these into workout entries.
 func (db *DB) QuerySetSessions(ctx context.Context, start, end time.Time, userID int) ([]SetSessionInfo, error) {
-	rows, err := db.Pool.Query(ctx,
-		`SELECT DISTINCT source, external_id, session_name, session_date, session_end, session_duration
-		 FROM workout_sets
-		 WHERE session_date >= $1 AND session_date < $2 AND user_id = $3
-		 ORDER BY session_date DESC`,
-		start, end, userID)
+	return db.setSessions(ctx, userID, &start, &end)
+}
+
+func (db *DB) setSessions(ctx context.Context, userID int, start, end *time.Time) ([]SetSessionInfo, error) {
+	query := `SELECT DISTINCT source, external_id, session_name, session_date, session_end, session_duration
+		FROM workout_sets WHERE user_id = $1`
+	args := []any{userID}
+	if start != nil && end != nil {
+		query += ` AND session_date >= $2 AND session_date < $3`
+		args = append(args, *start, *end)
+	}
+	rows, err := db.Pool.Query(ctx, query+` ORDER BY session_date DESC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying set sessions: %w", err)
 	}

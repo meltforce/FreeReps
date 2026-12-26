@@ -48,9 +48,31 @@ test("/correlations plots its default metrics", async ({ page }) => {
   await page.waitForLoadState("networkidle");
 });
 
-test("a workout opens from the list", async ({ page, request }) => {
-  const list = await (await request.get("/api/v1/workouts")).json();
-  await page.goto(`/workouts/${list[0].ID}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+// A saved link must load a real workout, even when a session from sets is first.
+test("a recorded workout opens by URL", async ({ page, request }) => {
+  const list = await (await request.get("/api/v1/workouts?start=2000-01-01")).json();
+  const run = list.find((w: { Name: string }) => w.Name === "Running");
+  await page.goto(`/workouts/${run.ID}`);
+  await expect(page.getByRole("heading", { name: "Outdoor Run" })).toBeVisible();
   await page.waitForLoadState("networkidle");
 });
+
+// Neither list layout may depend on transient router state for synthetic IDs.
+for (const width of [390, 1280]) {
+  test(`a strength session opens and reloads at width ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/workouts");
+    await page.goto("/workouts");
+    const list = await (await response).json();
+    const session = list.find((w: { Source: string }) => w.Source === "demo");
+    await page.locator(`[data-workout-id="${session.ID}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`/workouts/${session.ID}$`));
+    const title = page.getByRole("heading", { name: session.alpha_session_name, exact: true });
+    const exercises = page.getByRole("heading", { name: "Exercises" });
+    await expect(title).toBeVisible();
+    await expect(exercises).toBeVisible();
+    await page.reload();
+    await expect(title).toBeVisible();
+    await expect(exercises).toBeVisible();
+  });
+}

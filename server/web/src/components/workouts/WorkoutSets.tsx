@@ -30,23 +30,19 @@ interface Props {
   workoutId: string;
   workoutName: string;
   alphaSessionName?: string;
-  workoutStart?: string;
-  workoutEnd?: string;
 }
 
 export default function WorkoutSets({
   workoutId,
   workoutName,
   alphaSessionName,
-  workoutStart,
-  workoutEnd,
 }: Props) {
   const units = useUnits();
   const isStrength = STRENGTH_TYPES.has(workoutName) || !!alphaSessionName;
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["workoutSets", workoutId],
-    queryFn: () => fetchWorkoutSets(workoutId, workoutStart, workoutEnd),
+    queryFn: () => fetchWorkoutSets(workoutId),
     enabled: isStrength,
   });
 

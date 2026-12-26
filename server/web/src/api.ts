@@ -530,16 +530,8 @@ export interface WorkoutSet {
   EffortRIR: number | null;
 }
 
-export async function fetchWorkoutSets(
-  id: string,
-  start?: string,
-  end?: string
-): Promise<WorkoutSet[]> {
-  const params = new URLSearchParams();
-  if (start) params.set("start", start);
-  if (end) params.set("end", end);
-  const qs = params.toString();
-  const res = await fetch(`${BASE}/workouts/${id}/sets${qs ? "?" + qs : ""}`);
+export async function fetchWorkoutSets(id: string): Promise<WorkoutSet[]> {
+  const res = await fetch(`${BASE}/workouts/${id}/sets`);
   if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
   return res.json();
 }
