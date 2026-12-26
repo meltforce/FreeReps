@@ -165,6 +165,27 @@ func TestNormalizeUnitsScalesMinAvgMax(t *testing.T) {
 	}
 }
 
+// TestNormalizeTemperatures catches a Fahrenheit reading stored next to Celsius
+// ones: the dashboard labels every row °C and would show 97.7 °C, or 207.9 °F.
+func TestNormalizeTemperatures(t *testing.T) {
+	for _, metric := range []string{
+		"body_temperature", "basal_body_temperature", "apple_sleeping_wrist_temperature", "water_temperature",
+	} {
+		for _, in := range []struct {
+			units string
+			qty   float64
+		}{{"degF", 97.7}, {"°F", 97.7}, {"degC", 36.5}, {"°C", 36.5}} {
+			row := models.HealthMetricRow{MetricName: metric, Units: in.units, Qty: f(in.qty), MinVal: f(in.qty)}
+			if _, unknown := normalizeUnits(&row); unknown {
+				t.Errorf("%s: %s is unknown", metric, in.units)
+			}
+			if row.Units != "°C" || math.Abs(*row.Qty-36.5) > 1e-9 || math.Abs(*row.MinVal-36.5) > 1e-9 {
+				t.Errorf("%s in %s: got %v/%v %s, want 36.5 °C", metric, in.units, *row.Qty, *row.MinVal, row.Units)
+			}
+		}
+	}
+}
+
 // TestWorkoutQuantity guards the training summary, which adds workout energy up
 // without reading its unit: a kJ value stored as delivered counts 4.184 times.
 // Elevation has no unit column, so feet stored as delivered read as metres.

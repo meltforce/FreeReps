@@ -76,3 +76,27 @@ for (const width of [390, 1280]) {
     await expect(exercises).toBeVisible();
   });
 }
+
+// Catches a figure wrapping alone into a second row: a run with heart rate,
+// energy, distance, pace and elevation has seven of them.
+for (const [width, rows] of [[390, [2, 2, 2, 1]], [1280, [4, 3]]] as const) {
+  test(`the figures of a run fill every row at width ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route("**/api/v1/workouts/example", route => route.fulfill({ json: {
+      ID: "example", Name: "Running", StartTime: "2026-01-01T10:00:00Z", DurationSec: 3120,
+      ActiveEnergyBurned: 612, ActiveEnergyUnits: "kcal", AvgHeartRate: 151, MaxHeartRate: 174,
+      Distance: 10020, DistanceUnits: "m", ElevationUp: 84,
+    } }));
+    await page.goto("/workouts/example");
+    const grid = page.getByText("Avg pace", { exact: true }).locator("../..");
+    await expect(grid.locator("> div")).toHaveCount(7);
+    const boxes = await grid.locator("> div").evaluateAll(tiles => tiles.map(t => {
+      const { top, right } = t.getBoundingClientRect();
+      return { top: Math.round(top), right: Math.round(right) };
+    }));
+    const tops = [...new Set(boxes.map(b => b.top))];
+    const byRow = tops.map(top => boxes.filter(b => b.top === top));
+    expect(byRow.map(r => r.length)).toEqual(rows);
+    for (const row of byRow) expect(Math.max(...row.map(b => b.right))).toBe(width);
+  });
+}

@@ -115,7 +115,7 @@ test("running pace uses total duration and distance in the user's unit", () => {
 
 // An offset applied to a delta produces a plausible but false temperature spike.
 test("Fahrenheit distinguishes absolute readings from changes and Oura deviations", () => {
-  for (const name of ["body_temperature", "apple_sleeping_wrist_temperature"]) {
+  for (const name of ["body_temperature", "apple_sleeping_wrist_temperature", "basal_body_temperature", "water_temperature"]) {
     const scale = displayUnit(name, "°C", 1, US);
     assert.equal(scale.unit, "°F");
     near(displayReading(37, scale), 98.6);

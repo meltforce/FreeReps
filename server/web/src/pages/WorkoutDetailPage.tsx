@@ -92,7 +92,11 @@ export default function WorkoutDetailPage() {
     stats.push({ label: "Elevation", ...workoutElevation(w.ElevationUp, units) });
   }
 
-  const columns = isDesktop ? Math.min(stats.length, 6) : 2;
+  // Seven figures (a run with heart rate and elevation) do not fit one row at
+  // 44px. Four columns split them 4 + 3, and the last figure takes the cells
+  // left over, so no row ends in a gap.
+  const columns = !isDesktop ? 2 : stats.length > 6 ? 4 : stats.length;
+  const lastSpan = columns - ((stats.length - 1) % columns);
 
   return (
     <>
@@ -122,7 +126,7 @@ export default function WorkoutDetailPage() {
           borderBottom: "2px solid var(--color-text)",
         }}
       >
-        {stats.map((s) => (
+        {stats.map((s, i) => (
           <div
             key={s.label}
             className="page-x"
@@ -130,6 +134,8 @@ export default function WorkoutDetailPage() {
               paddingTop: isDesktop ? 24 : 14,
               paddingBottom: isDesktop ? 22 : 14,
               borderRight: "1px solid var(--color-divider)",
+              borderTop: i >= columns ? "1px solid var(--color-divider)" : undefined,
+              gridColumn: i === stats.length - 1 ? `span ${lastSpan}` : undefined,
             }}
           >
             <div className="kick">{s.label}</div>
