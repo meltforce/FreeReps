@@ -99,6 +99,10 @@ type WorkoutRow struct {
 	// Absent on the single-row path: GetWorkout selects no source column, so
 	// resolving there would label every workout "Apple Health".
 	RecordedBy string `json:"RecordedBy,omitempty"`
+
+	// Events are the workout's stored HKWorkoutEvent entries in recorded order.
+	// Absent when none are stored.
+	Events []WorkoutEventRow `json:"Events,omitempty"`
 }
 
 // WorkoutHRRow is a row for the workout_heart_rate table.
@@ -259,4 +263,13 @@ type CategorySampleRow struct {
 	Source     string
 	// SourceBundle is the HealthKit bundle identifier, empty when unknown.
 	SourceBundle string
+}
+
+// WorkoutEventRow is one stored workout event.
+type WorkoutEventRow struct {
+	Index       int       `json:"Index"`
+	Type        string    `json:"Type"`
+	Start       time.Time `json:"Start"`
+	End         time.Time `json:"End"`
+	DurationSec float64   `json:"DurationSec"`
 }

@@ -1113,7 +1113,8 @@ final class SyncService: ObservableObject {
                         start: haeDate(workout.startDate),
                         end: haeDate(workout.endDate),
                         duration: workout.duration,
-                        route: routePoints
+                        route: routePoints,
+                        workoutEvents: Self.workoutEvents(workout)
                     )
                     let payload = FreeRepsPayload(data: FreeRepsData(workouts: [hbWorkout]))
                     do {
@@ -1469,7 +1470,8 @@ final class SyncService: ObservableObject {
                         heartRate: hrSummary,
                         heartRateData: hrData,
                         source_bundle: w.sourceBundleID,
-                        source_name: w.sourceDisplayName
+                        source_name: w.sourceDisplayName,
+                        workoutEvents: Self.workoutEvents(w)
                     ))
                 }
                 let payload = FreeRepsPayload(data: FreeRepsData(workouts: hbWorkouts))
@@ -1479,6 +1481,37 @@ final class SyncService: ObservableObject {
             }
         }
         return total
+    }
+
+    /// The workout's HKWorkoutEvent entries (segments set by double tap, laps,
+    /// markers, pauses and resumes) with their date intervals, in the order
+    /// HealthKit returns them. nil when the workout has none.
+    nonisolated static func workoutEvents(_ workout: HKWorkout) -> [FreeRepsWorkoutEvent]? {
+        guard let events = workout.workoutEvents, !events.isEmpty else { return nil }
+        return events.map { event in
+            FreeRepsWorkoutEvent(
+                type: workoutEventTypeName(event.type),
+                start: haeDate(event.dateInterval.start),
+                end: haeDate(event.dateInterval.end),
+                duration: event.dateInterval.duration
+            )
+        }
+    }
+
+    /// HealthKit case name of an event type. A type added by a later HealthKit
+    /// keeps its raw value instead of being dropped or renamed.
+    nonisolated static func workoutEventTypeName(_ type: HKWorkoutEventType) -> String {
+        switch type {
+        case .pause: return "pause"
+        case .resume: return "resume"
+        case .lap: return "lap"
+        case .marker: return "marker"
+        case .motionPaused: return "motionPaused"
+        case .motionResumed: return "motionResumed"
+        case .segment: return "segment"
+        case .pauseOrResumeRequest: return "pauseOrResumeRequest"
+        @unknown default: return "unknown(\(type.rawValue))"
+        }
     }
 
     // MARK: - Blood pressure sync

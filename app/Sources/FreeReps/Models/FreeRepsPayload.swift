@@ -67,8 +67,20 @@ struct FreeRepsWorkout: Encodable {
     var heartRateData: [FreeRepsWorkoutHRPoint]?
     var route: [FreeRepsRoutePoint]?
 
+    /// HKWorkoutEvent entries (segments, laps, markers, pauses, resumes).
+    /// nil when the workout has none, so older servers see the previous payload.
+    var workoutEvents: [FreeRepsWorkoutEvent]? = nil
+
     var source_bundle: String?
     var source_name: String?
+}
+
+/// One HKWorkoutEvent with its date interval as HealthKit recorded it.
+struct FreeRepsWorkoutEvent: Encodable {
+    let type: String
+    let start: String
+    let end: String
+    let duration: Double
 }
 
 struct FreeRepsQuantity: Encodable {

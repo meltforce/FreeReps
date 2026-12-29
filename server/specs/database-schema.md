@@ -151,6 +151,23 @@ CREATE TABLE workouts (
 
 `raw_json` stores the full original workout JSON for fields we don't explicitly model.
 
+### `workout_events` (Regular)
+
+`HKWorkoutEvent` entries of a workout (migration `000052`), in recorded order.
+
+```sql
+CREATE TABLE workout_events (
+    workout_id   UUID             NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
+    user_id      INTEGER          NOT NULL,
+    event_index  INTEGER          NOT NULL,
+    event_type   TEXT             NOT NULL,
+    start_time   TIMESTAMPTZ      NOT NULL,
+    end_time     TIMESTAMPTZ      NOT NULL,
+    duration_sec DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (workout_id, user_id, event_index)
+);
+```
+
 ### `workout_heart_rate` (Hypertable)
 
 HR time-series during workouts.

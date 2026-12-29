@@ -166,6 +166,11 @@ type HealthWorkout struct {
 	HeartRateRecovery []WorkoutHRPoint `json:"heartRateRecovery,omitempty"`
 	Route             []RoutePoint     `json:"route,omitempty"`
 
+	// WorkoutEvents are the HKWorkoutEvent entries of the workout (segments,
+	// laps, markers, pauses, resumes) as the iOS app read them. Absent when the
+	// client does not send them.
+	WorkoutEvents []HealthWorkoutEvent `json:"workoutEvents,omitempty"`
+
 	// Store original JSON for fields we don't explicitly model
 	RawJSON json.RawMessage `json:"-"`
 }
@@ -294,4 +299,15 @@ type CategorySample struct {
 	EndDate    HealthTime `json:"end_date"`
 	Source     string  `json:"source,omitempty"`
 	SourceBundle string `json:"source_bundle,omitempty"`
+}
+
+// HealthWorkoutEvent is one HKWorkoutEvent of a workout. Type is the HealthKit
+// case name: pause, resume, lap, marker, motionPaused, motionResumed, segment,
+// pauseOrResumeRequest, or unknown(<raw value>) for a type this app version
+// does not know. Start and End are the event's date interval as recorded.
+type HealthWorkoutEvent struct {
+	Type     string     `json:"type"`
+	Start    HealthTime `json:"start"`
+	End      HealthTime `json:"end"`
+	Duration float64    `json:"duration"`
 }

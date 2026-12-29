@@ -355,7 +355,14 @@ func (db *DB) QueryWorkouts(ctx context.Context, start, end time.Time, userID in
 	}
 	defer rows.Close()
 
-	return scanWorkoutListRows(rows)
+	workouts, err := scanWorkoutListRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.attachWorkoutEvents(ctx, userID, workouts); err != nil {
+		return nil, err
+	}
+	return workouts, nil
 }
 
 // GetWorkout retrieves a single workout by ID with all associated data.
@@ -383,6 +390,11 @@ func (db *DB) GetWorkout(ctx context.Context, workoutID uuid.UUID, userID int) (
 	}
 
 	detail := &WorkoutDetail{WorkoutRow: w}
+	events, err := db.WorkoutEvents(ctx, userID, w.ID)
+	if err != nil {
+		return nil, err
+	}
+	detail.Events = events
 
 	// Get HR data
 	hrRows, err := db.Pool.Query(ctx,

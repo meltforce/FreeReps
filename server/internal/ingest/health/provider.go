@@ -636,6 +636,29 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 			}
 		}
 
+		// Store workout events (segments, laps, markers, pauses). They are
+		// written even when the workout row already existed, so a workout stored
+		// before the app sent events receives them on a later delivery.
+		// A route carrier handed to a twin is not stored itself, so it has no
+		// row the events could reference.
+		if len(w.WorkoutEvents) > 0 && !twinned {
+			events := make([]models.WorkoutEventRow, 0, len(w.WorkoutEvents))
+			for _, e := range w.WorkoutEvents {
+				if e.Type == "" || e.Start.IsZero() {
+					continue
+				}
+				events = append(events, models.WorkoutEventRow{
+					Type:        e.Type,
+					Start:       e.Start.Time,
+					End:         e.End.Time,
+					DurationSec: e.Duration,
+				})
+			}
+			if _, err := p.db.InsertWorkoutEvents(ctx, userID, workoutID, events); err != nil {
+				return fmt.Errorf("inserting workout events: %w", err)
+			}
+		}
+
 		// Insert route data
 		if len(w.Route) > 0 {
 			routeRows := make([]models.WorkoutRouteRow, len(w.Route))

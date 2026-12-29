@@ -333,6 +333,32 @@ Route point fields:
 - `speed` — meters/second (float64)
 - `speedAccuracy` — m/s (float64)
 
+### Workout Events
+
+The FreeReps iOS app sends the workout's HKWorkoutEvent entries, for example
+segments set by a double tap on the Apple Watch:
+
+```json
+{
+  "workoutEvents": [
+    {
+      "type": "segment",
+      "start": "2026-12-16 18:00:00 +0100",
+      "end": "2026-12-16 18:04:10 +0100",
+      "duration": 250
+    }
+  ]
+}
+```
+
+- `type` — HealthKit case name: `pause`, `resume`, `lap`, `marker`, `motionPaused`, `motionResumed`, `segment`, `pauseOrResumeRequest`, or `unknown(<raw value>)`
+- `start`, `end` — the event's date interval
+- `duration` — seconds, as recorded; a marker can have duration 0
+
+The field is optional. Events are stored per workout and returned as `Events` by
+`GET /api/v1/workouts`, `GET /api/v1/workouts/{id}` and the MCP tool `get_workouts`.
+A later delivery of the same workout without `workoutEvents` leaves stored events unchanged.
+
 ### Workout Metric Time Series
 
 When "Include Workout Metrics" is enabled, these arrays may be present:
