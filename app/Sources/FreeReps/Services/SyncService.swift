@@ -635,7 +635,7 @@ final class SyncService: ObservableObject {
         targets.append(AnchoredTarget(
             id: "workout_routes", name: "Workout Routes", categoryID: "cat_workout_routes",
             type: HKSeriesType.workoutRoute(), bucket: nil, metrics: [],
-            sync: { [self] start, end in try await syncWorkoutRoutes(since: start, until: end) }
+            sync: { [self] start, end in try await syncWorkoutRoutes(since: start, until: end, anchored: true) }
         ))
         if let bp = HKObjectType.correlationType(forIdentifier: .bloodPressure) {
             targets.append(AnchoredTarget(
@@ -1084,16 +1084,31 @@ final class SyncService: ObservableObject {
 
     // MARK: - Workout route sync
 
-    private func syncWorkoutRoutes(since: Date?, until: Date? = nil) async throws -> Int {
+    /// Sends the routes of the workouts in a time range.
+    ///
+    /// `anchored` is for a range that comes from the added routes themselves. A route
+    /// starts at its first GPS fix, usually just after its workout, so the workout is
+    /// looked up by overlap; by start date it would be missed. A route HealthKit fails
+    /// to read then also fails the call, after the others are sent, because the stored
+    /// anchor would otherwise move past it. The backfill skips such a route instead:
+    /// it cannot complete while a window fails, and has no bound after which it gives up.
+    private func syncWorkoutRoutes(since: Date?, until: Date? = nil, anchored: Bool = false) async throws -> Int {
         var total = 0
-        try await healthKit.streamWorkouts(from: since, until: until) { [self] workouts in
+        var readError: Error?
+        try await healthKit.streamWorkouts(from: since, until: until, includingOverlapping: anchored) { [self] workouts in
             for workout in workouts {
                 let routes: [HKWorkoutRoute]
                 do {
                     routes = try await healthKit.fetchWorkoutRoutes(for: workout)
                 } catch let timeout as HealthKitService.QueryTimeout {
                     throw timeout
-                } catch { continue }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    print("Routes of workout \(workout.uuid.uuidString) not read: \(error.localizedDescription)")
+                    readError = error
+                    continue
+                }
                 for route in routes {
                     try Task.checkCancellation()
                     let locations: [CLLocation]
@@ -1101,7 +1116,13 @@ final class SyncService: ObservableObject {
                         locations = try await healthKit.fetchRouteLocations(for: route)
                     } catch let timeout as HealthKitService.QueryTimeout {
                         throw timeout
-                    } catch { continue }
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        print("Route points of workout \(workout.uuid.uuidString) not read: \(error.localizedDescription)")
+                        readError = error
+                        continue
+                    }
                     guard !locations.isEmpty else { continue }
 
                     let routePoints = locations.compactMap { Self.routePoint($0) }
@@ -1128,6 +1149,7 @@ final class SyncService: ObservableObject {
                 }
             }
         }
+        if anchored, let readError { throw readError }
         return total
     }
 

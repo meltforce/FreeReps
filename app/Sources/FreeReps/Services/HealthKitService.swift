@@ -897,19 +897,25 @@ final class HealthKitService {
         }
     }
 
+    /// Streams workouts by start date. With `includingOverlapping`, a workout that started
+    /// before `startDate` and was still running then is included as well.
     func streamWorkouts(
         from startDate: Date?,
         until endDate: Date? = nil,
+        includingOverlapping: Bool = false,
         batchSize: Int = 1_000,
         handler: ([HKWorkout]) async throws -> Void
     ) async throws {
         var cursorDate = startDate
+        // Only the first page: a later page starts after the last workout already
+        // handled, and an overlap there would return that one again.
+        var options: HKQueryOptions = includingOverlapping ? [] : .strictStartDate
         while true {
             let predicate: NSPredicate?
             if let start = cursorDate, let end = endDate {
-                predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+                predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: options)
             } else if let start = cursorDate {
-                predicate = HKQuery.predicateForSamples(withStart: start, end: nil, options: .strictStartDate)
+                predicate = HKQuery.predicateForSamples(withStart: start, end: nil, options: options)
             } else if let end = endDate {
                 predicate = HKQuery.predicateForSamples(withStart: .distantPast, end: end, options: .strictStartDate)
             } else {
@@ -940,6 +946,7 @@ final class HealthKitService {
 
             if let lastDate = samples.last?.startDate {
                 cursorDate = lastDate.addingTimeInterval(0.001)
+                options = .strictStartDate
             } else {
                 break
             }
