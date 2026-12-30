@@ -38,6 +38,7 @@ step "script tests"
 scripts/check-migrations_test.sh
 scripts/resolve-sha_test.sh
 scripts/renovate-only_test.sh
+scripts/codex-gate_test.sh
 python3 tools/testflight/entitlements_test.py
 
 step "frontend type check and build"

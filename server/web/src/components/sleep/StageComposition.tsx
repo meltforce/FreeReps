@@ -1,12 +1,6 @@
 import { formatHoursMinutes } from "../../utils/format";
+import type { StageTotals } from "../../utils/sleepStages";
 import { STAGE_COMPOSITION_ORDER, stageColor } from "../../utils/stageColors";
-
-export interface StageTotals {
-  Deep: number;
-  Core: number;
-  REM: number;
-  Awake: number;
-}
 
 interface Props {
   /** Hours per stage. */
