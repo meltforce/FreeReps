@@ -753,12 +753,9 @@ final class SyncService: ObservableObject {
                     if !spans.isEmpty {
                         print("Anchored sync: \(target.name): \(spans.count) added samples, \(ranges.count) range(s)")
                     }
-                    var count = 0
-                    for range in ranges {
-                        try Task.checkCancellation()
-                        count += try await target.sync(range.start, range.end)
+                    let count = try await AnchoredRanges.send(ranges, sync: target.sync) {
+                        if let newAnchor { SyncAnchors.save(newAnchor, for: target.id) }
                     }
-                    if let newAnchor { SyncAnchors.save(newAnchor, for: target.id) }
                     total += count
                     if count > 0 {
                         let existing = syncState.categories.first(where: { $0.id == target.categoryID })?.recordCount ?? 0
@@ -1085,50 +1082,51 @@ final class SyncService: ObservableObject {
     // MARK: - Workout route sync
 
     private func syncWorkoutRoutes(since: Date?, until: Date? = nil) async throws -> Int {
-        var total = 0
-        try await healthKit.streamWorkouts(from: since, until: until) { [self] workouts in
-            for workout in workouts {
-                let routes: [HKWorkoutRoute]
-                do {
-                    routes = try await healthKit.fetchWorkoutRoutes(for: workout)
-                } catch let timeout as HealthKitService.QueryTimeout {
-                    throw timeout
-                } catch { continue }
-                for route in routes {
-                    try Task.checkCancellation()
-                    let locations: [CLLocation]
-                    do {
-                        locations = try await healthKit.fetchRouteLocations(for: route)
-                    } catch let timeout as HealthKitService.QueryTimeout {
-                        throw timeout
-                    } catch { continue }
-                    guard !locations.isEmpty else { continue }
+        let io = HealthKitRouteIO(healthKit: healthKit) { [self] in _ = try await ingest($0) }
+        return try await RouteSync.run(io, since: since, until: until)
+    }
 
-                    let routePoints = locations.compactMap { Self.routePoint($0) }
-                    guard !routePoints.isEmpty else { continue }
-                    // Send workout with route data — FreeReps uses ON CONFLICT DO NOTHING for the workout itself
-                    let hbWorkout = FreeRepsWorkout(
-                        id: workout.uuid.uuidString,
-                        name: workout.activityTypeName,
-                        start: haeDate(workout.startDate),
-                        end: haeDate(workout.endDate),
-                        duration: workout.duration,
-                        route: routePoints
-                    )
-                    let payload = FreeRepsPayload(data: FreeRepsData(workouts: [hbWorkout]))
-                    do {
-                        _ = try await ingest(payload)
-                    } catch let error as EncodingError {
-                        // The request was never sent, so a retry fails the same way and
-                        // the backfill would stop at this workout on every sync.
-                        print("Skipped route of workout \(workout.uuid.uuidString) from \(haeDate(workout.startDate)): \(error)")
-                        continue
-                    }
-                    total += 1
-                }
-            }
+    private struct HealthKitRouteIO: WorkoutRouteIO {
+        let healthKit: HealthKitService
+        let ingest: (FreeRepsPayload) async throws -> Void
+
+        func streamWorkouts(
+            from start: Date?, until end: Date?,
+            handler: ([HKWorkout]) async throws -> Void
+        ) async throws {
+            try await healthKit.streamWorkouts(from: start, until: end, handler: handler)
         }
-        return total
+
+        func routes(of workout: HKWorkout) async throws -> [HKWorkoutRoute] {
+            try await healthKit.fetchWorkoutRoutes(for: workout)
+        }
+
+        func points(of route: HKWorkoutRoute) async throws -> [CLLocation] {
+            try await healthKit.fetchRouteLocations(for: route)
+        }
+
+        func send(_ points: [CLLocation], of workout: HKWorkout) async throws -> Bool {
+            let routePoints = points.compactMap { SyncService.routePoint($0) }
+            guard !routePoints.isEmpty else { return false }
+            // Send workout with route data — FreeReps uses ON CONFLICT DO NOTHING for the workout itself
+            let hbWorkout = FreeRepsWorkout(
+                id: workout.uuid.uuidString,
+                name: workout.activityTypeName,
+                start: haeDate(workout.startDate),
+                end: haeDate(workout.endDate),
+                duration: workout.duration,
+                route: routePoints
+            )
+            do {
+                try await ingest(FreeRepsPayload(data: FreeRepsData(workouts: [hbWorkout])))
+            } catch let error as EncodingError {
+                // The request was never sent, so a retry fails the same way and
+                // the backfill would stop at this workout on every sync.
+                print("Skipped route of workout \(workout.uuid.uuidString) from \(haeDate(workout.startDate)): \(error)")
+                return false
+            }
+            return true
+        }
     }
 
     /// A route point as sent to the server, nil when the coordinate is not finite.

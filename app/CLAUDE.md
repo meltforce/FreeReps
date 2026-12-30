@@ -4,6 +4,13 @@
 - Requires physical device (HealthKit unavailable in Simulator)
 - Bundle ID: `com.meltforce.freereps`
 
+## Unit tests
+
+`Tests/FreeRepsTests` runs in the Simulator, in Xcode with Cmd-U and in the
+check `ios`. HealthKit objects cannot be created there, so a decision worth
+testing goes behind a protocol or closure on plain data (`RouteSync.swift`).
+What HealthKit and the Watch deliver still has to be checked on a device.
+
 ## Uploading a build
 
 ```bash

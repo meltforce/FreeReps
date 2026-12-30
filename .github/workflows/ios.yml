@@ -1,4 +1,5 @@
-# Required check `ios`: the companion app compiles. It reports on every PR,
+# Required check `ios`: the companion app compiles and its unit tests
+# pass in the Simulator. It reports on every PR,
 # because a required check that a path filter leaves out stays pending and
 # blocks the merge; the macOS build itself runs only when the app or this
 # workflow changed.
@@ -55,6 +56,33 @@ jobs:
             -scheme FreeReps \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
+      # The count is checked because xcodebuild also succeeds when the scheme
+      # runs no test at all.
+      - name: Unit tests
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[]
+             | select(.name | startswith("iPhone"))][0].udid // empty')
+          if [ -z "$udid" ]; then
+            echo "::error::No iPhone simulator with iOS 27 on this runner."
+            xcrun simctl list runtimes
+            exit 1
+          fi
+          results="$RUNNER_TEMP/tests.xcresult"
+          rm -rf "$results"
+          status=0
+          xcodebuild test -quiet \
+            -project FreeReps.xcodeproj \
+            -scheme FreeReps \
+            -destination "id=$udid" \
+            -resultBundlePath "$results" \
+            CODE_SIGNING_ALLOWED=NO || status=$?
+          xcrun xcresulttool get test-results tests --path "$results" \
+            | jq -r '.. | objects | select(.nodeType? == "Test Case") | "\(.result)  \(.nodeIdentifier)"' || true
+          [ "$status" = 0 ] || exit "$status"
+          passed=$(xcrun xcresulttool get test-results summary --path "$results" | jq .passedTests)
+          echo "$passed tests passed"
+          [ "$passed" -gt 0 ]
 
   ios:
     needs: [changes, build]
