@@ -16,6 +16,7 @@ full notes as of 2026-11-13 are frozen in `archive/ROADMAP-2026-11-13.md`.
 
 ## Training data
 
+- Evaluate the intervals of a structured run (time, heart rate, distance and pace per step), with a view in the dashboard — A Health export of a custom workout shows how the Workout app stores its steps. Reports from other projects point to `HKWorkout.workoutActivities`; `segment` events also hold automatic kilometre and mile splits that overlap
 - Pair FreeReps with openGym and retire the Hevy key — The operator switches the logger to openGym (at the earliest at the block revision of 2026-11-22)
 - openGym: decide how assisted exercises are stored — An assisted exercise is logged in openGym — the sync then fails with `ErrUnsupported` on alert 9209
 - openGym: capture the unobserved set shapes — A timed, cardio, per-side or rest-pause set is logged — the sync then fails with `ErrUnsupported` on alert 9209
