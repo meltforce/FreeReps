@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -18,7 +19,7 @@ import (
 // summary (UpsertSummarySleepSession) is only replaced by a session that
 // carries stages: Health Auto Export forwards the same night without them.
 func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow) error {
-	_, err := db.Pool.Exec(ctx,
+	_, err := db.writeSession(ctx, row.UserID, row.Date,
 		`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		 ON CONFLICT (user_id, date) DO UPDATE SET
@@ -40,6 +41,49 @@ func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow
 		row.InBed, row.SleepStart, row.SleepEnd, row.InBedStart, row.InBedEnd)
 	if err != nil {
 		return fmt.Errorf("inserting sleep session: %w", err)
+	}
+	return nil
+}
+
+// writeSession runs an upsert of the session of date. When that replaces a
+// summary (UpsertSummarySleepSession), the sleep_analysis metric stored with the
+// summary goes too: it would stay next to the metric of the new session, and
+// charts would show the total of a session that is gone. Returns the number of
+// sessions written.
+func (db *DB) writeSession(ctx context.Context, userID int, date time.Time, upsert string, args ...any) (int64, error) {
+	tx, err := db.Pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var summary *string
+	err = tx.QueryRow(ctx,
+		`SELECT summary_source FROM sleep_sessions WHERE user_id = $1 AND date = $2 FOR UPDATE`,
+		userID, date).Scan(&summary)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("reading stored session: %w", err)
+	}
+	tag, err := tx.Exec(ctx, upsert, args...)
+	if err != nil {
+		return 0, err
+	}
+	if summary != nil && tag.RowsAffected() > 0 {
+		if err := deleteSleepMetric(ctx, tx, userID, date, *summary); err != nil {
+			return 0, err
+		}
+	}
+	return tag.RowsAffected(), tx.Commit(ctx)
+}
+
+// deleteSleepMetric removes the sleep_analysis metric source has for the night
+// of date.
+func deleteSleepMetric(ctx context.Context, tx pgx.Tx, userID int, date time.Time, source string) error {
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM health_metrics
+		 WHERE user_id = $1 AND metric_name = 'sleep_analysis' AND source = $2 AND time = $3`,
+		userID, source, date.Add(12*time.Hour)); err != nil {
+		return fmt.Errorf("removing sleep_analysis metric of %s: %w", source, err)
 	}
 	return nil
 }
@@ -239,7 +283,7 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 		produced[session.Date] = true
 		// The IS DISTINCT FROM guard keeps an unchanged night from being
 		// rewritten.
-		tag, err := db.Pool.Exec(ctx,
+		rows, err := db.writeSession(ctx, session.UserID, session.Date,
 			`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end, derived)
 			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true)
 			 ON CONFLICT (user_id, date) DO UPDATE SET
@@ -271,7 +315,7 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 		if err != nil {
 			return written, fmt.Errorf("writing derived session: %w", err)
 		}
-		if tag.RowsAffected() == 0 {
+		if rows == 0 {
 			continue // unchanged, or delivered as a whole by a source
 		}
 		written++

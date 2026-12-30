@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/claude/freereps/internal/models"
 )
@@ -75,8 +76,21 @@ func TestSummaryFillsANightWithoutStages(t *testing.T) {
 	}
 }
 
+// sleepMetricSources lists the sources of the stored sleep_analysis rows.
+func sleepMetricSources(t *testing.T, db *DB) string {
+	t.Helper()
+	var sources string
+	if err := db.Pool.QueryRow(context.Background(),
+		`SELECT COALESCE(string_agg(source, ',' ORDER BY source), '') FROM health_metrics
+		 WHERE user_id = $1 AND metric_name = 'sleep_analysis'`, sleepTestUser).Scan(&sources); err != nil {
+		t.Fatal(err)
+	}
+	return sources
+}
+
 // Catches WHOOP totals over an Apple Watch hypnogram, in both orders of
-// arrival.
+// arrival, and the WHOOP total staying in the metric charts after the watch
+// replaced the night.
 func TestSummaryYieldsToStages(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	for _, summaryFirst := range []bool{true, false} {
@@ -91,6 +105,9 @@ func TestSummaryYieldsToStages(t *testing.T) {
 		upsertSummary(t, db, summaryNight(), SummaryYielded)
 		if total, derived := storedSleep(t, db); !near(total, 7.5) || !derived {
 			t.Errorf("summary first %v: total %.2f, derived %v; want the watch's 7.5", summaryFirst, total, derived)
+		}
+		if got := sleepMetricSources(t, db); got != derivedSleepSource {
+			t.Errorf("summary first %v: sleep_analysis from %q, want only %q", summaryFirst, got, derivedSleepSource)
 		}
 	}
 }
@@ -120,5 +137,36 @@ func TestSummaryAndDeliveredSessions(t *testing.T) {
 	upsertSummary(t, db, summaryNight(), SummaryYielded)
 	if deep := deepSleep(t, db); !near(deep, 2) {
 		t.Errorf("deep = %.2f, want Oura's 2", deep)
+	}
+	if got := sleepMetricSources(t, db); got != "" {
+		t.Errorf("sleep_analysis of %q outlived its session", got)
+	}
+}
+
+// Catches the removal of moved nights taking a night that is still at WHOOP,
+// one before the fetched range, or one of another source.
+func TestRemoveStaleSummaries(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	for day := 2; day <= 5; day++ {
+		row := summaryNight()
+		row.Date = dec(day, 0, 0)
+		if day == 5 {
+			if err := db.InsertSleepSession(ctx, row); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		upsertSummary(t, db, row, SummaryStored)
+	}
+	removed, err := db.RemoveStaleSummaries(ctx, sleepTestUser, "WHOOP", dec(3, 0, 0), []time.Time{dec(3, 0, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || !removed[0].Equal(dec(4, 0, 0)) {
+		t.Errorf("removed %v, want only the 4th", removed)
+	}
+	if got := sleepMetricSources(t, db); got != "WHOOP,WHOOP" {
+		t.Errorf("sleep_analysis from %q, want the two kept nights", got)
 	}
 }

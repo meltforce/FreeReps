@@ -22,7 +22,8 @@ const syncTestUser = 4252
 // TestSyncUser runs a sync from the stored credentials to the stored night. It
 // catches the parts not fitting together, a second sync that reads the whole
 // history again, and a failed one that moves the window past nights it never
-// stored.
+// stored. It also catches a night staying on its old date after WHOOP moved it,
+// and an empty answer deleting nights.
 func TestSyncUser(t *testing.T) {
 	dsn := os.Getenv("FREEREPS_TEST_DSN")
 	if dsn == "" {
@@ -62,11 +63,15 @@ func TestSyncUser(t *testing.T) {
 
 	end := time.Now().UTC().Truncate(24 * time.Hour).Add(-18 * time.Hour)
 	var starts []string
-	fail := false
+	fail, empty := false, false
 	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		starts = append(starts, r.URL.Query().Get("start"))
 		if fail {
 			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if empty {
+			_, _ = fmt.Fprint(w, `{"records":[]}`)
 			return
 		}
 		_, _ = fmt.Fprintf(w, `{"records":[{"start":%q,"end":%q,"score_state":"SCORED","score":{"stage_summary":{
@@ -112,6 +117,27 @@ func TestSyncUser(t *testing.T) {
 	if !near(deep, 1.5) {
 		t.Errorf("deep = %.2f, want 1.5", deep)
 	}
+
+	dates := func() string {
+		var s string
+		if err := db.Pool.QueryRow(ctx,
+			`SELECT COALESCE(string_agg(date::text, ','), '') FROM sleep_sessions WHERE user_id = $1`, syncTestUser).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	empty = true
+	s.SyncUser(ctx, syncTestUser)
+	if got, want := dates(), end.Format(time.DateOnly); got != want {
+		t.Errorf("nights %q after an empty answer, want %s", got, want)
+	}
+	empty = false
+	end = end.AddDate(0, 0, -1)
+	s.SyncUser(ctx, syncTestUser)
+	if got, want := dates(), end.Format(time.DateOnly); got != want {
+		t.Errorf("nights %q after the sleep moved, want only %s", got, want)
+	}
+
 	rows, err := db.Pool.Query(ctx,
 		`SELECT status || ' ' || sleep_sessions FROM import_logs WHERE user_id = $1 AND source = 'whoop_sync' ORDER BY id`, syncTestUser)
 	if err != nil {
@@ -126,7 +152,7 @@ func TestSyncUser(t *testing.T) {
 		}
 		runs = append(runs, r)
 	}
-	if fmt.Sprint(runs) != "[error 0 success 1 success 0]" {
+	if fmt.Sprint(runs) != "[error 0 success 1 success 0 success 0 success 1]" {
 		t.Errorf("import log %v", runs)
 	}
 }

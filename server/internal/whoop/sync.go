@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/claude/freereps/internal/config"
@@ -58,6 +59,7 @@ type syncStats struct {
 	stored    int
 	unchanged int
 	yielded   int // another source has the night's stages
+	removed   int // no longer at WHOOP on that date
 }
 
 // SyncUser syncs one user and writes an import log.
@@ -67,7 +69,7 @@ func (s *Syncer) SyncUser(ctx context.Context, userID int) {
 	if err != nil {
 		s.log.Error("whoop sync failed", "user_id", userID, "error", err)
 	}
-	if stats.stored > 0 {
+	if stats.stored > 0 || stats.removed > 0 {
 		s.db.InvalidateAvailableMetrics(userID)
 	}
 	s.logImport(ctx, userID, start, stats, err)
@@ -126,7 +128,39 @@ func (s *Syncer) syncSleep(ctx context.Context, userID int, now time.Time) (sync
 			stats.yielded++
 		}
 	}
+	if stats.removed, err = s.removeMoved(ctx, userID, sleeps, firstDate, loc); err != nil {
+		return stats, err
+	}
 	return stats, s.db.SetWhoopLastSync(ctx, userID, now)
+}
+
+// removeMoved drops the stored nights of the fetched range that WHOOP no longer
+// has on their date, because the user corrected or deleted the sleep. A sleep in
+// any score state holds its date: one that is scored again keeps the figures
+// stored before. An answer without any sleep removes nothing, and the full
+// history reaches back only as far as its oldest sleep.
+func (s *Syncer) removeMoved(ctx context.Context, userID int, sleeps []Sleep, firstDate time.Time, loc *time.Location) (int, error) {
+	if len(sleeps) == 0 {
+		return 0, nil
+	}
+	dates := make([]time.Time, len(sleeps))
+	for i, sl := range sleeps {
+		dates[i] = sleepDate(sl, loc)
+	}
+	if firstDate.IsZero() {
+		firstDate = slices.MinFunc(dates, time.Time.Compare)
+	}
+	removed, err := s.db.RemoveStaleSummaries(ctx, userID, SourceName, firstDate, dates)
+	if err != nil {
+		return 0, err
+	}
+	for _, date := range removed {
+		noon := time.Date(date.Year(), date.Month(), date.Day(), 12, 0, 0, 0, loc)
+		if err := s.db.BackfillSleepSessionsBetween(ctx, s.log, userID, noon, noon); err != nil {
+			return len(removed), err
+		}
+	}
+	return len(removed), nil
 }
 
 func (s *Syncer) logImport(ctx context.Context, userID int, start time.Time, stats syncStats, syncErr error) {
@@ -149,6 +183,7 @@ func (s *Syncer) logImport(ctx context.Context, userID int, start time.Time, sta
 		"nights_stored":        stats.stored,
 		"nights_unchanged":     stats.unchanged,
 		"nights_other_sources": stats.yielded,
+		"nights_removed":       stats.removed,
 	})
 	if err == nil {
 		meta := json.RawMessage(raw)

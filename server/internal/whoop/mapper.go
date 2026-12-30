@@ -19,6 +19,12 @@ type nightCounts struct {
 	unscorable int
 }
 
+// sleepDate is the calendar day in loc the sleep ends on.
+func sleepDate(s Sleep, loc *time.Location) time.Time {
+	end := s.End.In(loc)
+	return time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
+}
+
 // MapNights turns sleeps into one session per date.
 //
 // The date is the calendar day in loc the sleep ends on, and a night and a nap
@@ -32,11 +38,11 @@ type nightCounts struct {
 func MapNights(sleeps []Sleep, userID int, loc *time.Location) ([]models.SleepSessionRow, nightCounts) {
 	counts := nightCounts{fetched: len(sleeps)}
 	byDate := map[time.Time]*models.SleepSessionRow{}
+	longest := map[time.Time]float64{} // hours of the longest single sleep
 	incomplete := map[time.Time]bool{}
 
 	for _, s := range sleeps {
-		end := s.End.In(loc)
-		date := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
+		date := sleepDate(s, loc)
 		if s.ScoreState == statePending {
 			counts.pending++
 			incomplete[date] = true
@@ -52,7 +58,7 @@ func MapNights(sleeps []Sleep, userID int, loc *time.Location) ([]models.SleepSe
 		if total <= 0 {
 			continue
 		}
-		row := &models.SleepSessionRow{
+		row := models.SleepSessionRow{
 			UserID: userID, Date: date,
 			TotalSleep: total, Asleep: total,
 			Core:       float64(st.LightMilli) / milliPerHour,
@@ -62,19 +68,23 @@ func MapNights(sleeps []Sleep, userID int, loc *time.Location) ([]models.SleepSe
 			SleepStart: s.Start, SleepEnd: s.End,
 			InBedStart: s.Start, InBedEnd: s.End,
 		}
-		if main := byDate[date]; main != nil {
-			// The times are those of the longer sleep.
-			if main.TotalSleep > row.TotalSleep {
-				main, row = row, main
-			}
-			row.TotalSleep += main.TotalSleep
-			row.Asleep += main.Asleep
-			row.Core += main.Core
-			row.Deep += main.Deep
-			row.REM += main.REM
-			row.InBed += main.InBed
+		day := byDate[date]
+		if day == nil {
+			byDate[date], longest[date] = &row, total
+			continue
 		}
-		byDate[date] = row
+		day.TotalSleep += row.TotalSleep
+		day.Asleep += row.Asleep
+		day.Core += row.Core
+		day.Deep += row.Deep
+		day.REM += row.REM
+		day.InBed += row.InBed
+		// The times are those of the longest single sleep.
+		if total > longest[date] {
+			longest[date] = total
+			day.SleepStart, day.SleepEnd = row.SleepStart, row.SleepEnd
+			day.InBedStart, day.InBedEnd = row.InBedStart, row.InBedEnd
+		}
 	}
 
 	nights := make([]models.SleepSessionRow, 0, len(byDate))

@@ -83,6 +83,24 @@ func TestNapAddsToTheDay(t *testing.T) {
 	}
 }
 
+// TestTimesOfTheLongestSleep catches a nap giving the day its bedtime because
+// the naps before it were added up and compared as one sleep. WHOOP lists the
+// newest sleep first.
+func TestTimesOfTheLongestSleep(t *testing.T) {
+	night := scored("2026-03-01T23:00:00Z", "2026-03-02T03:00:00Z", 2, 1, 1, 4)
+	noon := scored("2026-03-02T11:00:00Z", "2026-03-02T14:00:00Z", 3, 0, 0, 3)
+	evening := scored("2026-03-02T17:00:00Z", "2026-03-02T19:00:00Z", 2, 0, 0, 2)
+	for _, sleeps := range [][]Sleep{{evening, noon, night}, {night, noon, evening}, {noon, night, evening}} {
+		nights, _ := MapNights(sleeps, 1, berlin(t))
+		if len(nights) != 1 || !near(nights[0].TotalSleep, 9) {
+			t.Fatalf("nights = %+v, want one of 9 h", nights)
+		}
+		if n := nights[0]; !n.SleepStart.Equal(night.Start) || !n.SleepEnd.Equal(night.End) || !n.InBedStart.Equal(night.Start) {
+			t.Errorf("times %s to %s are not the night's", n.SleepStart, n.SleepEnd)
+		}
+	}
+}
+
 // TestUnfinishedScoresAreNotStored catches a day stored with its nap alone
 // while the night is still being scored, and an unscorable sleep stored as zero
 // hours or holding back the rest of its day.

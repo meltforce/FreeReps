@@ -126,6 +126,11 @@ const (
 // InsertSleepSession and the session backfill replace a summary once they have
 // stages for the night. This is why the source priority is not consulted.
 func (db *DB) UpsertSummarySleepSession(ctx context.Context, row models.SleepSessionRow, source string) (SummaryResult, error) {
+	// Not while sessions are derived: both write the session of a night and its
+	// metric.
+	db.sleepRebuildMu.Lock()
+	defer db.sleepRebuildMu.Unlock()
+
 	tx, err := db.Pool.Begin(ctx)
 	if err != nil {
 		return SummaryYielded, fmt.Errorf("beginning summary session: %w", err)
@@ -169,10 +174,8 @@ func (db *DB) UpsertSummarySleepSession(ctx context.Context, row models.SleepSes
 	// The metric derived from the replaced session would otherwise stay next to
 	// this one and win or lose by the alphabet, as neither source is ranked.
 	noon := row.Date.Add(12 * time.Hour)
-	if _, err := tx.Exec(ctx,
-		`DELETE FROM health_metrics WHERE user_id = $1 AND metric_name = 'sleep_analysis' AND source = $2 AND time = $3`,
-		row.UserID, derivedSleepSource, noon); err != nil {
-		return SummaryYielded, fmt.Errorf("removing derived sleep_analysis metric: %w", err)
+	if err := deleteSleepMetric(ctx, tx, row.UserID, row.Date, derivedSleepSource); err != nil {
+		return SummaryYielded, err
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO health_metrics (time, user_id, metric_name, source, client, units, qty)
@@ -185,6 +188,45 @@ func (db *DB) UpsertSummarySleepSession(ctx context.Context, row models.SleepSes
 		return SummaryYielded, fmt.Errorf("committing summary session: %w", err)
 	}
 	return SummaryStored, nil
+}
+
+// RemoveStaleSummaries deletes the summaries of source dated from first on whose
+// date is not in keep, with their metric, and returns their dates. A sleep
+// whose end was corrected to another day leaves such a summary behind, and the
+// night would count on both dates. Sessions of other sources stay. The caller
+// derives the removed nights again, because the summary may have replaced a
+// session derived from stored stages.
+func (db *DB) RemoveStaleSummaries(ctx context.Context, userID int, source string, first time.Time, keep []time.Time) ([]time.Time, error) {
+	db.sleepRebuildMu.Lock()
+	defer db.sleepRebuildMu.Unlock()
+
+	tx, err := db.Pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("beginning removal of stale summaries: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	rows, err := tx.Query(ctx,
+		`DELETE FROM sleep_sessions
+		 WHERE user_id = $1 AND summary_source = $2 AND date >= $3::date AND date <> ALL($4::date[])
+		 RETURNING date`,
+		userID, source, first, keep)
+	if err != nil {
+		return nil, fmt.Errorf("removing stale summaries: %w", err)
+	}
+	removed, err := pgx.CollectRows(rows, pgx.RowTo[time.Time])
+	if err != nil {
+		return nil, fmt.Errorf("removing stale summaries: %w", err)
+	}
+	for _, date := range removed {
+		if err := deleteSleepMetric(ctx, tx, userID, date, source); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("committing removal of stale summaries: %w", err)
+	}
+	return removed, nil
 }
 
 // Location is the zone whose calendar day a night is dated by.
