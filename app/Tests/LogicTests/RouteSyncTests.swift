@@ -1,5 +1,5 @@
 import XCTest
-@testable import FreeReps
+@testable import FreeRepsLogic
 
 /// Workouts and routes as plain data. `streamWorkouts` selects by start date, the
 /// way HealthKit does under `.strictStartDate`.
@@ -95,14 +95,14 @@ final class RouteSyncTests: XCTestCase {
     /// query would wait its full limit as well.
     func testQueryTimeoutEndsTheSync() async {
         let io = FakeRouteIO([
-            .init(name: "run", start: at(0), end: at(10), routesError: HealthKitService.QueryTimeout(label: "test")),
+            .init(name: "run", start: at(0), end: at(10), routesError: QueryTimeout(label: "test", limit: 600)),
             .init(name: "walk", start: at(20), end: at(30), routes: [.init()]),
         ])
         do {
             _ = try await RouteSync.run(io, since: at(0), until: at(400))
             XCTFail("the timeout was swallowed")
         } catch {
-            XCTAssertTrue(error is HealthKitService.QueryTimeout, "\(error)")
+            XCTAssertTrue(error is QueryTimeout, "\(error)")
         }
         XCTAssertEqual(io.sent, [])
     }

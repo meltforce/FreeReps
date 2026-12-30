@@ -1,5 +1,5 @@
 import XCTest
-@testable import FreeReps
+@testable import FreeRepsLogic
 
 @MainActor
 final class AnchoredRangesTests: XCTestCase {
@@ -41,7 +41,7 @@ final class AnchoredRangesTests: XCTestCase {
     func testAggregatedRangeCoversWholeBuckets() {
         let day = Calendar.current.startOfDay(for: at(0))
         let span = DateInterval(start: day.addingTimeInterval(2 * 3600 + 600), end: day.addingTimeInterval(3 * 3600 + 60))
-        XCTAssertEqual(SyncService.mergedRanges([span], bucket: 3600), [
+        XCTAssertEqual(AnchoredRanges.merged([span], bucket: 3600), [
             DateInterval(start: day.addingTimeInterval(2 * 3600), end: day.addingTimeInterval(4 * 3600)),
         ])
     }
@@ -54,7 +54,7 @@ final class AnchoredRangesTests: XCTestCase {
             DateInterval(start: at(0), end: at(100)),
             DateInterval(start: at(1_000), end: at(1_100)),
         ]
-        XCTAssertEqual(SyncService.mergedRanges(spans, bucket: nil), [
+        XCTAssertEqual(AnchoredRanges.merged(spans, bucket: nil), [
             DateInterval(start: at(0), end: at(1_101)),
             DateInterval(start: at(20_000), end: at(20_101)),
         ])

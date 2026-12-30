@@ -30,7 +30,7 @@ enum RouteSync {
                 let routes: [IO.Route]
                 do {
                     routes = try await io.routes(of: workout)
-                } catch let timeout as HealthKitService.QueryTimeout {
+                } catch let timeout as QueryTimeout {
                     throw timeout
                 } catch { continue }
                 for route in routes {
@@ -38,7 +38,7 @@ enum RouteSync {
                     let points: [IO.Point]
                     do {
                         points = try await io.points(of: route)
-                    } catch let timeout as HealthKitService.QueryTimeout {
+                    } catch let timeout as QueryTimeout {
                         throw timeout
                     } catch { continue }
                     guard !points.isEmpty else { continue }
@@ -47,24 +47,5 @@ enum RouteSync {
             }
         }
         return total
-    }
-}
-
-@MainActor
-enum AnchoredRanges {
-    /// Sends each range and then stores the anchor that covers them. A range that
-    /// fails leaves the anchor where it was, so the next sync sends them again.
-    static func send(
-        _ ranges: [DateInterval],
-        sync: (Date, Date) async throws -> Int,
-        saveAnchor: () -> Void
-    ) async throws -> Int {
-        var count = 0
-        for range in ranges {
-            try Task.checkCancellation()
-            count += try await sync(range.start, range.end)
-        }
-        saveAnchor()
-        return count
     }
 }

@@ -48,8 +48,8 @@
 		AABB00000000000000020055 /* SyncAnchors.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000010054 /* SyncAnchors.swift */; };
 		AABB00000000000000020057 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000010056 /* AppShortcuts.xcstrings */; };
 		AABB00000000000000020060 /* RouteSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000010060 /* RouteSync.swift */; };
-		AABB00000000000000020061 /* RouteSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000010061 /* RouteSyncTests.swift */; };
-		AABB00000000000000020062 /* AnchoredRangesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000010062 /* AnchoredRangesTests.swift */; };
+		AABB00000000000000020061 /* AnchoredRanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000010061 /* AnchoredRanges.swift */; };
+		AABB00000000000000020062 /* QueryTimeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000010062 /* QueryTimeout.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,13 +59,6 @@
 			proxyType = 1;
 			remoteGlobalIDString = AABB00000000000000060003;
 			remoteInfo = FreeRepsWidgets;
-		};
-		AABB00000000000000070003 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AABB00000000000000060002 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = AABB00000000000000060001;
-			remoteInfo = FreeReps;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -128,9 +121,8 @@
 		AABB00000000000000010054 /* SyncAnchors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncAnchors.swift; sourceTree = "<group>"; };
 		AABB00000000000000010056 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		AABB00000000000000010060 /* RouteSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSync.swift; sourceTree = "<group>"; };
-		AABB00000000000000010061 /* RouteSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSyncTests.swift; sourceTree = "<group>"; };
-		AABB00000000000000010062 /* AnchoredRangesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnchoredRangesTests.swift; sourceTree = "<group>"; };
-		AABB00000000000000010063 /* FreeRepsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FreeRepsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AABB00000000000000010061 /* AnchoredRanges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnchoredRanges.swift; sourceTree = "<group>"; };
+		AABB00000000000000010062 /* QueryTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueryTimeout.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -152,13 +144,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AABB00000000000000040009 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -169,7 +154,6 @@
 				AABB00000000000000030002 /* FreeReps */,
 				AABB0000000000000003000D /* FreeRepsWidgets */,
 				AABB0000000000000003000F /* Shared */,
-				AABB00000000000000030011 /* FreeRepsTests */,
 				AABB0000000000000003000B /* Frameworks */,
 				AABB0000000000000003000C /* Products */,
 			);
@@ -181,6 +165,7 @@
 				AABB00000000000000010001 /* FreeRepsApp.swift */,
 				AABB00000000000000010002 /* ContentView.swift */,
 				AABB00000000000000030003 /* Models */,
+				AABB00000000000000030011 /* Logic */,
 				AABB00000000000000030004 /* Services */,
 				AABB00000000000000030005 /* ViewModels */,
 				AABB00000000000000030006 /* Views */,
@@ -213,7 +198,6 @@
 				AABB00000000000000010009 /* HealthKitService.swift */,
 				AABB0000000000000001000A /* SyncService.swift */,
 				AABB00000000000000010054 /* SyncAnchors.swift */,
-				AABB00000000000000010060 /* RouteSync.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -284,7 +268,6 @@
 			children = (
 				AABB0000000000000001001C /* FreeReps.app */,
 				AABB0000000000000001001F /* FreeRepsWidgets.appex */,
-				AABB00000000000000010063 /* FreeRepsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -329,14 +312,14 @@
 			path = Intents;
 			sourceTree = "<group>";
 		};
-		AABB00000000000000030011 /* FreeRepsTests */ = {
+		AABB00000000000000030011 /* Logic */ = {
 			isa = PBXGroup;
 			children = (
-				AABB00000000000000010061 /* RouteSyncTests.swift */,
-				AABB00000000000000010062 /* AnchoredRangesTests.swift */,
+				AABB00000000000000010060 /* RouteSync.swift */,
+				AABB00000000000000010061 /* AnchoredRanges.swift */,
+				AABB00000000000000010062 /* QueryTimeout.swift */,
 			);
-			name = FreeRepsTests;
-			path = Tests/FreeRepsTests;
+			path = Logic;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -378,24 +361,6 @@
 			productReference = AABB0000000000000001001F /* FreeRepsWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
-		AABB00000000000000060004 /* FreeRepsTests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = AABB0000000000000005000A /* Build configuration list for PBXNativeTarget "FreeRepsTests" */;
-			buildPhases = (
-				AABB00000000000000040008 /* Sources */,
-				AABB00000000000000040009 /* Frameworks */,
-				AABB0000000000000004000A /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				AABB00000000000000070004 /* PBXTargetDependency */,
-			);
-			name = FreeRepsTests;
-			productName = FreeRepsTests;
-			productReference = AABB00000000000000010063 /* FreeRepsTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -411,10 +376,6 @@
 					};
 					AABB00000000000000060003 = {
 						CreatedOnToolsVersion = 15.0;
-					};
-					AABB00000000000000060004 = {
-						CreatedOnToolsVersion = 27.0;
-						TestTargetID = AABB00000000000000060001;
 					};
 				};
 			};
@@ -434,7 +395,6 @@
 			targets = (
 				AABB00000000000000060001 /* FreeReps */,
 				AABB00000000000000060003 /* FreeRepsWidgets */,
-				AABB00000000000000060004 /* FreeRepsTests */,
 			);
 		};
 /* End PBXProject section */
@@ -455,13 +415,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				AABB00000000000000020027 /* Assets.xcassets in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AABB0000000000000004000A /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -497,6 +450,8 @@
 				AABB00000000000000020051 /* SyncHealthDataIntent.swift in Sources */,
 				AABB00000000000000020055 /* SyncAnchors.swift in Sources */,
 				AABB00000000000000020060 /* RouteSync.swift in Sources */,
+				AABB00000000000000020061 /* AnchoredRanges.swift in Sources */,
+				AABB00000000000000020062 /* QueryTimeout.swift in Sources */,
 				AABB00000000000000020043 /* ImportState.swift in Sources */,
 				AABB00000000000000020044 /* ImportResultView.swift in Sources */,
 			);
@@ -514,15 +469,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AABB00000000000000040008 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				AABB00000000000000020061 /* RouteSyncTests.swift in Sources */,
-				AABB00000000000000020062 /* AnchoredRangesTests.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -530,11 +476,6 @@
 			isa = PBXTargetDependency;
 			target = AABB00000000000000060003 /* FreeRepsWidgets */;
 			targetProxy = AABB00000000000000070001 /* PBXContainerItemProxy */;
-		};
-		AABB00000000000000070004 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = AABB00000000000000060001 /* FreeReps */;
-			targetProxy = AABB00000000000000070003 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -766,38 +707,6 @@
 			};
 			name = Release;
 		};
-		AABB0000000000000005000B /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = R43S29F4G5;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.meltforce.freereps.tests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FreeReps.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FreeReps";
-			};
-			name = Debug;
-		};
-		AABB0000000000000005000C /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = R43S29F4G5;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.meltforce.freereps.tests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FreeReps.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FreeReps";
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -824,15 +733,6 @@
 			buildConfigurations = (
 				AABB00000000000000050007 /* Debug */,
 				AABB00000000000000050008 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		AABB0000000000000005000A /* Build configuration list for PBXNativeTarget "FreeRepsTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				AABB0000000000000005000B /* Debug */,
-				AABB0000000000000005000C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

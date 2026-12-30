@@ -1,5 +1,5 @@
-# Required check `ios`: the companion app compiles and its unit tests
-# pass in the Simulator. It reports on every PR,
+# Required check `ios`: the companion app compiles and the unit tests
+# of its logic pass. It reports on every PR,
 # because a required check that a path filter leaves out stays pending and
 # blocks the merge; the macOS build itself runs only when the app or this
 # workflow changed.
@@ -56,58 +56,15 @@ jobs:
             -scheme FreeReps \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
-      # Built before the simulator boots: next to a running one the same build
-      # took over six minutes instead of one, and the tests never started. The
-      # simulator is the first iPhone of the oldest iOS 27 runtime, because a
-      # runtime newer than the selected Xcode may not run its tests.
-      - name: Build tests
-        timeout-minutes: 8
-        run: |
-          xcodebuild -version
-          udid=$(xcrun simctl list devices available --json | jq -r '
-            [.devices | to_entries | sort_by(.key)[] | select(.key | contains("iOS-27")) | .value[]
-             | select(.name | startswith("iPhone"))][0].udid // empty')
-          if [ -z "$udid" ]; then
-            echo "::error::No iPhone simulator with iOS 27 on this runner."
-            xcrun simctl list devices available
-            exit 1
-          fi
-          xcrun simctl list devices | grep "$udid"
-          echo "UDID=$udid" >> "$GITHUB_ENV"
-          xcodebuild build-for-testing -quiet \
-            -project FreeReps.xcodeproj \
-            -scheme FreeReps \
-            -destination "id=$udid" \
-            CODE_SIGNING_ALLOWED=NO
-      - name: Boot simulator
-        timeout-minutes: 8
-        run: xcrun simctl bootstatus "$UDID" -b | grep -E "Status=|Finished" | tail -n 3
-      # The count is checked because xcodebuild also succeeds when the scheme
-      # runs no test at all.
+      # The count is checked because `swift test` also succeeds without tests.
       - name: Unit tests
-        timeout-minutes: 10
-        run: |
-          uptime
-          vm_stat | head -n 5
-          xcodebuild test-without-building \
-            -project FreeReps.xcodeproj \
-            -scheme FreeReps \
-            -destination "id=$UDID" \
-            -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/tests.log" 2>&1
-          passed=$(xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" | jq .passedTests)
-          echo "$passed tests passed"
-          [ "$passed" -gt 0 ]
-      - name: Unit test log
-        if: always()
         run: |
           log="$RUNNER_TEMP/tests.log"
-          [ -f "$log" ] || exit 0
-          grep -E "^Test (Case|Suite)|error:|Executed [0-9]+ test" "$log" || true
-          echo "::group::End of the xcodebuild log"
-          tail -n 80 "$log"
-          echo "::endgroup::"
+          status=0
+          swift test --package-path . > "$log" 2>&1 || status=$?
+          cat "$log"
+          [ "$status" = 0 ] || exit "$status"
+          grep -qE "Executed [1-9][0-9]* tests?, with 0 failures" "$log"
 
   ios:
     needs: [changes, build]

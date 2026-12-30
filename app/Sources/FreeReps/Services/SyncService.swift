@@ -453,7 +453,7 @@ final class SyncService: ObservableObject {
                     updateLiveActivity(phase: cat.rawValue, operation: "Backfilled \(cat.rawValue) (\(count.formatted()) records)", records: count)
                 } catch is CancellationError {
                     throw CancellationError()
-                } catch let timeout as HealthKitService.QueryTimeout {
+                } catch let timeout as QueryTimeout {
                     throw timeout
                 } catch {
                     syncState.updateCategory(catID, status: .failed(error.localizedDescription))
@@ -499,7 +499,7 @@ final class SyncService: ObservableObject {
                     updateLiveActivity(phase: displayName, operation: "Backfilled \(displayName) (\(count.formatted()) records)", records: count)
                 } catch is CancellationError {
                     throw CancellationError()
-                } catch let timeout as HealthKitService.QueryTimeout {
+                } catch let timeout as QueryTimeout {
                     throw timeout
                 } catch {
                     syncState.updateCategory(catID, status: .failed(error.localizedDescription))
@@ -537,7 +537,7 @@ final class SyncService: ObservableObject {
                 }
             } catch is CancellationError {
                 throw CancellationError()
-            } catch let timeout as HealthKitService.QueryTimeout {
+            } catch let timeout as QueryTimeout {
                 throw timeout
             } catch {
                 // Individual sparse category failures are caught within the task group
@@ -654,35 +654,6 @@ final class SyncService: ObservableObject {
         return targets
     }
 
-    /// Widens each span to whole buckets (aligned to local midnight, as the statistics
-    /// queries are) and merges spans less than an hour apart, so a burst of samples
-    /// becomes one query instead of hundreds.
-    static func mergedRanges(_ spans: [DateInterval], bucket: TimeInterval?) -> [DateInterval] {
-        let calendar = Calendar.current
-        func floorToBucket(_ date: Date) -> Date {
-            guard let bucket else { return date }
-            let day = calendar.startOfDay(for: date)
-            return day.addingTimeInterval(floor(date.timeIntervalSince(day) / bucket) * bucket)
-        }
-        let widened = spans.map { span -> DateInterval in
-            let start = floorToBucket(span.start)
-            // The range end is exclusive; one second past the last start keeps an
-            // individual sample, and a full bucket past the floor keeps an aggregate.
-            let end = bucket.map { floorToBucket(span.end).addingTimeInterval($0) } ?? span.end.addingTimeInterval(1)
-            return DateInterval(start: start, end: max(end, start.addingTimeInterval(1)))
-        }.sorted { $0.start < $1.start }
-
-        var merged: [DateInterval] = []
-        for range in widened {
-            if let last = merged.last, range.start <= last.end.addingTimeInterval(3600) {
-                merged[merged.count - 1] = DateInterval(start: last.start, end: max(last.end, range.end))
-            } else {
-                merged.append(range)
-            }
-        }
-        return merged
-    }
-
     /// How far back an added sample may be dated and still be sent. A sample HealthKit
     /// receives later than this after its own time is not sent — the same bound the
     /// 7-day re-send had. It also bounds the first anchored sync of a type, which has
@@ -749,7 +720,7 @@ final class SyncService: ObservableObject {
                         for: target.type, since: anchors[target.id],
                         notBefore: now.addingTimeInterval(-Self.anchoredLookback)
                     )
-                    let ranges = Self.mergedRanges(spans + (dailyWindow.map { [$0] } ?? []), bucket: target.bucket)
+                    let ranges = AnchoredRanges.merged(spans + (dailyWindow.map { [$0] } ?? []), bucket: target.bucket)
                     if !spans.isEmpty {
                         print("Anchored sync: \(target.name): \(spans.count) added samples, \(ranges.count) range(s)")
                     }
@@ -764,7 +735,7 @@ final class SyncService: ObservableObject {
                     }
                 } catch is CancellationError {
                     throw CancellationError()
-                } catch let timeout as HealthKitService.QueryTimeout {
+                } catch let timeout as QueryTimeout {
                     throw timeout
                 } catch {
                     failed.append(target.name)
@@ -780,7 +751,7 @@ final class SyncService: ObservableObject {
                 total += try await syncActivitySummaries(since: yesterday, until: now)
             } catch is CancellationError {
                 throw CancellationError()
-            } catch let timeout as HealthKitService.QueryTimeout {
+            } catch let timeout as QueryTimeout {
                 throw timeout
             } catch {
                 failed.append("Activity Rings")
@@ -965,7 +936,7 @@ final class SyncService: ObservableObject {
                     break
                 } catch is CancellationError {
                     throw CancellationError()
-                } catch let timeout as HealthKitService.QueryTimeout {
+                } catch let timeout as QueryTimeout {
                     throw timeout
                 } catch where retries < 3 {
                     // Generic retry with backoff
@@ -1016,7 +987,7 @@ final class SyncService: ObservableObject {
                     break
                 } catch is CancellationError {
                     throw CancellationError()
-                } catch let timeout as HealthKitService.QueryTimeout {
+                } catch let timeout as QueryTimeout {
                     throw timeout
                 } catch where retries < 3 {
                     // Generic retry with backoff
@@ -1175,7 +1146,7 @@ final class SyncService: ObservableObject {
                     since: since, until: until, insertBatchSize: insertBatchSize,
                     onBatchInserted: onBatchInserted
                 )
-            } catch let timeout as HealthKitService.QueryTimeout {
+            } catch let timeout as QueryTimeout {
                 throw timeout
             } catch {
                 print("Aggregation failed for \(metricName), falling back to individual samples: \(error.localizedDescription)")
@@ -1289,7 +1260,7 @@ final class SyncService: ObservableObject {
                     interval: interval,
                     sourceFilter: group.filter
                 )
-            } catch let timeout as HealthKitService.QueryTimeout {
+            } catch let timeout as QueryTimeout {
                 throw timeout
             } catch {
                 print("Cumulative statistics failed for \(metricName), querying per bucket: \(error.localizedDescription)")
@@ -1373,7 +1344,7 @@ final class SyncService: ObservableObject {
                 if let first = batch.map(\.startDate).min(), let last = batch.map(\.endDate).max() {
                     do {
                         hrSources = try await self.healthKit.sources(for: HKQuantityType(.heartRate), from: first, until: last)
-                    } catch let timeout as HealthKitService.QueryTimeout {
+                    } catch let timeout as QueryTimeout {
                         throw timeout
                     } catch is CancellationError {
                         throw CancellationError()
@@ -1399,7 +1370,7 @@ final class SyncService: ObservableObject {
                                 interval: 60, // 1-minute buckets, matching HAE format
                                 sourceFilter: hrFilter
                             )
-                        } catch let timeout as HealthKitService.QueryTimeout {
+                        } catch let timeout as QueryTimeout {
                             throw timeout
                         } catch {
                             print("HR statistics failed for workout \(w.uuid) after \(Int(Date().timeIntervalSince(statsStart))) s, aggregating samples: \(error.localizedDescription)")
