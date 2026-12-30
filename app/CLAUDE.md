@@ -34,6 +34,20 @@ directly: with Homebrew's rsync on PATH the export fails with "Copy failed",
 and the script checks the App Intent metadata for the words App Store Connect
 rejects (ITMS-90626). Its header carries both reasons.
 
+## TestFlight without a Mac
+
+```bash
+gh workflow run testflight.yml -f ref=<branch> -f version=<X.Y.Z>
+```
+
+`.github/workflows/testflight.yml` archives the ref without a key and waits for
+the owner's approval in the environment `testflight` before it signs and
+uploads. Start it only when the owner asks for a build. The version has to be
+above the one in the App Store, which takes no further builds; the build number
+is set by the run. Builds are limited to internal testers unless
+`internal_only=false`. A new app extension needs an entry in
+`tools/testflight/entitlements.py`.
+
 ## App Store review server
 
 A submission needs a server the reviewer can reach, because the production
