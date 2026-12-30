@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -259,6 +260,19 @@ func TestWithingsDefaults(t *testing.T) {
 	}
 	if cfg.Withings.BackfillDays != 90 {
 		t.Errorf("withings.backfill_days = %d, want 90", cfg.Withings.BackfillDays)
+	}
+}
+
+// TestSyncIntervalMustBePositive catches an interval the ticker of a sync panics
+// on, which would stop the server right after startup instead of naming the key.
+func TestSyncIntervalMustBePositive(t *testing.T) {
+	for _, block := range []string{"oura", "hevy", "withings"} {
+		for _, v := range []string{"", "0", "0s", "-1h"} {
+			_, err := Load(writeTemp(t, validYAML+"\n"+block+":\n  sync_interval: \""+v+"\"\n"))
+			if err == nil || !strings.Contains(err.Error(), block+".sync_interval must be positive") {
+				t.Errorf("%s.sync_interval %q: error %v, want one naming the key", block, v, err)
+			}
+		}
 	}
 }
 
