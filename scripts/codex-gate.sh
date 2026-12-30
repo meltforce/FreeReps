@@ -3,9 +3,10 @@
 # run from main without a click, so a change to what runs beside the App Store
 # Connect key needs a clean Codex review of exactly the commit that merges.
 #
-#   scripts/codex-gate.sh paths            stdin: JSON array of GET /pulls/{n}/files
+#   scripts/codex-gate.sh paths <count>    stdin: JSON array of GET /pulls/{n}/files
 #     exit 0: the diff touches the upload path; exit 1: it does not;
-#     anything else: the list is empty or unreadable, which must not pass
+#     anything else: the list does not hold <count> files (a page failed, or the
+#     API's limit of 3000 was hit), which must not pass
 #   scripts/codex-gate.sh verdict <sha>    stdin: JSON array of GET /issues/{n}/comments
 #     exit 0: clean review of <sha>; exit 1: open findings; exit 2: none yet
 #
@@ -21,7 +22,7 @@ codex_id=199175422 # chatgpt-codex-connector[bot]
 
 case "${1:-}" in
   paths)
-    rc=$(jq -r 'if length == 0 then 2
+    rc=$(jq -r --argjson count "${2:?count}" 'if length == 0 or length != $count then 2
       elif any(.[] | .filename, .previous_filename // empty;
         startswith(".github/") or startswith("tools/testflight/")
         or . == "app/ExportOptions.plist" or . == "scripts/codex-gate.sh") then 0
@@ -40,7 +41,7 @@ case "${1:-}" in
     exit "$rc"
     ;;
   *)
-    echo "usage: codex-gate.sh paths | verdict <sha>" >&2
+    echo "usage: codex-gate.sh paths <count> | verdict <sha>" >&2
     exit 64
     ;;
 esac

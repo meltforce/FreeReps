@@ -29,14 +29,15 @@ comment() {
     | [{user: {id: $id}, body: "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 \($s | tojson) -->\n### Codex"}]'
 }
 
-expect "workflow is guarded"         0 "$(files README.md .github/workflows/ci.yml)" paths
-expect "upload script is guarded"    0 "$(files tools/testflight/upload.sh)" paths
-expect "export options are guarded"  0 "$(files app/ExportOptions.plist)" paths
-expect "the gate guards itself"      0 "$(files scripts/codex-gate.sh)" paths
-expect "file moved away is guarded"  0 '[{"filename":"x.sh","previous_filename":"tools/testflight/upload.sh"}]' paths
-expect "server code is not guarded"  1 "$(files server/web.go app/FreeReps/App.swift)" paths
-expect "failed API call does not pass" 2 null paths
-expect "no answer does not pass"     2 "" paths
+expect "workflow is guarded"         0 "$(files README.md .github/workflows/ci.yml)" paths 2
+expect "upload script is guarded"    0 "$(files tools/testflight/upload.sh)" paths 1
+expect "export options are guarded"  0 "$(files app/ExportOptions.plist)" paths 1
+expect "the gate guards itself"      0 "$(files scripts/codex-gate.sh)" paths 1
+expect "file moved away is guarded"  0 '[{"filename":"x.sh","previous_filename":"tools/testflight/upload.sh"}]' paths 1
+expect "server code is not guarded"  1 "$(files server/web.go app/FreeReps/App.swift)" paths 2
+expect "failed API call does not pass" 2 null paths 1
+expect "no answer does not pass"     2 "" paths 1
+expect "missing page does not pass"   2 "$(files server/web.go)" paths 2
 
 codex=199175422
 expect "clean review of the head"    0 "$(comment $codex abc completed false)" verdict abc

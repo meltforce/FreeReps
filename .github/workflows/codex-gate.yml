@@ -36,9 +36,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
+          count=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files)
           rc=0
           gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate | jq -s add \
-            | scripts/codex-gate.sh paths || rc=$?
+            | scripts/codex-gate.sh paths "$count" || rc=$?
           case $rc in
             0) ;;
             1) echo "The upload path is unchanged; no Codex review needed."; exit 0 ;;
