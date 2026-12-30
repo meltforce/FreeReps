@@ -56,33 +56,47 @@ jobs:
             -scheme FreeReps \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
-      # The count is checked because xcodebuild also succeeds when the scheme
-      # runs no test at all.
-      - name: Unit tests
+      # The simulator is the first iPhone of the oldest iOS 27 runtime: a runtime
+      # newer than the selected Xcode may not run its tests. It is booted on its
+      # own, so that a hang shows whether the boot or the test run caused it.
+      - name: Boot simulator
+        timeout-minutes: 8
         run: |
+          xcodebuild -version
+          xcrun simctl list devices available
           udid=$(xcrun simctl list devices available --json | jq -r '
-            [.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[]
+            [.devices | to_entries | sort_by(.key)[] | select(.key | contains("iOS-27")) | .value[]
              | select(.name | startswith("iPhone"))][0].udid // empty')
           if [ -z "$udid" ]; then
             echo "::error::No iPhone simulator with iOS 27 on this runner."
-            xcrun simctl list runtimes
             exit 1
           fi
-          results="$RUNNER_TEMP/tests.xcresult"
-          rm -rf "$results"
-          status=0
-          xcodebuild test -quiet \
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+      # The count is checked because xcodebuild also succeeds when the scheme
+      # runs no test at all.
+      - name: Unit tests
+        timeout-minutes: 10
+        run: |
+          xcodebuild test \
             -project FreeReps.xcodeproj \
             -scheme FreeReps \
-            -destination "id=$udid" \
-            -resultBundlePath "$results" \
-            CODE_SIGNING_ALLOWED=NO || status=$?
-          xcrun xcresulttool get test-results tests --path "$results" \
-            | jq -r '.. | objects | select(.nodeType? == "Test Case") | "\(.result)  \(.nodeIdentifier)"' || true
-          [ "$status" = 0 ] || exit "$status"
-          passed=$(xcrun xcresulttool get test-results summary --path "$results" | jq .passedTests)
+            -destination "id=$UDID" \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/tests.log" 2>&1
+          passed=$(xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" | jq .passedTests)
           echo "$passed tests passed"
           [ "$passed" -gt 0 ]
+      - name: Unit test log
+        if: always()
+        run: |
+          log="$RUNNER_TEMP/tests.log"
+          [ -f "$log" ] || exit 0
+          grep -E "^Test (Case|Suite)|error:|Executed [0-9]+ test" "$log" || true
+          echo "::group::End of the xcodebuild log"
+          tail -n 80 "$log"
+          echo "::endgroup::"
 
   ios:
     needs: [changes, build]
