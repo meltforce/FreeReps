@@ -56,29 +56,40 @@ jobs:
             -scheme FreeReps \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
-      # The simulator is the first iPhone of the oldest iOS 27 runtime: a runtime
-      # newer than the selected Xcode may not run its tests. It is booted on its
-      # own, so that a hang shows whether the boot or the test run caused it.
-      - name: Boot simulator
+      # Built before the simulator boots: next to a running one the same build
+      # took over six minutes instead of one, and the tests never started. The
+      # simulator is the first iPhone of the oldest iOS 27 runtime, because a
+      # runtime newer than the selected Xcode may not run its tests.
+      - name: Build tests
         timeout-minutes: 8
         run: |
           xcodebuild -version
-          xcrun simctl list devices available
           udid=$(xcrun simctl list devices available --json | jq -r '
             [.devices | to_entries | sort_by(.key)[] | select(.key | contains("iOS-27")) | .value[]
              | select(.name | startswith("iPhone"))][0].udid // empty')
           if [ -z "$udid" ]; then
             echo "::error::No iPhone simulator with iOS 27 on this runner."
+            xcrun simctl list devices available
             exit 1
           fi
+          xcrun simctl list devices | grep "$udid"
           echo "UDID=$udid" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$udid" -b
+          xcodebuild build-for-testing -quiet \
+            -project FreeReps.xcodeproj \
+            -scheme FreeReps \
+            -destination "id=$udid" \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Boot simulator
+        timeout-minutes: 8
+        run: xcrun simctl bootstatus "$UDID" -b | grep -E "Status=|Finished" | tail -n 3
       # The count is checked because xcodebuild also succeeds when the scheme
       # runs no test at all.
       - name: Unit tests
         timeout-minutes: 10
         run: |
-          xcodebuild test \
+          uptime
+          vm_stat | head -n 5
+          xcodebuild test-without-building \
             -project FreeReps.xcodeproj \
             -scheme FreeReps \
             -destination "id=$UDID" \
