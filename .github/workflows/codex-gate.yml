@@ -5,6 +5,11 @@
 # pull_request_target, so that this file and the script come from main and a
 # pull request cannot change the gate it is judged by. For the same reason the
 # job never checks out or runs anything from the pull request.
+#
+# GitHub blocks that event in public repositories unless an Actions policy
+# allows it (Settings > Actions > Policies). The one here covers this file only.
+# Without it every run ends as startup_failure, the check never reports, and as
+# a required check it would block every merge.
 name: codex-gate
 
 on:
