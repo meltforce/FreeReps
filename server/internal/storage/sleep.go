@@ -14,7 +14,9 @@ import (
 
 // InsertSleepSession upserts a sleep session a source delivered as a whole (one
 // per date per user). It replaces a session derived from stages and clears the
-// derived mark, so BackfillSleepSessions leaves the row alone from then on.
+// derived mark, so BackfillSleepSessions leaves the row alone from then on. A
+// summary (UpsertSummarySleepSession) is only replaced by a session that
+// carries stages: Health Auto Export forwards the same night without them.
 func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow) error {
 	_, err := db.Pool.Exec(ctx,
 		`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end)
@@ -30,7 +32,10 @@ func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow
 		   sleep_end = EXCLUDED.sleep_end,
 		   in_bed_start = EXCLUDED.in_bed_start,
 		   in_bed_end = EXCLUDED.in_bed_end,
-		   derived = false`,
+		   derived = false,
+		   summary_source = NULL
+		 WHERE sleep_sessions.summary_source IS NULL
+		    OR EXCLUDED.core + EXCLUDED.deep + EXCLUDED.rem > 0`,
 		row.UserID, row.Date, row.TotalSleep, row.Asleep, row.Core, row.Deep, row.REM,
 		row.InBed, row.SleepStart, row.SleepEnd, row.InBedStart, row.InBedEnd)
 	if err != nil {
@@ -151,7 +156,8 @@ func (db *DB) SleepStageUserIDs(ctx context.Context) ([]int, error) {
 // for good. A derived session is removed when its stages are stored and no
 // longer produce a session on its date.
 // A session a source delivered as a whole (Oura, Health Auto Export aggregated)
-// is never overwritten or removed.
+// is never overwritten or removed. The exception is a summary without segments
+// (UpsertSummarySleepSession), which gives way to a night with stages.
 func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error {
 	userIDs, err := db.SleepStageUserIDs(ctx)
 	if err != nil {
@@ -203,10 +209,7 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 	db.sleepRebuildMu.Lock()
 	defer db.sleepRebuildMu.Unlock()
 
-	loc := db.location
-	if loc == nil {
-		loc = time.UTC
-	}
+	loc := db.Location()
 
 	readFrom := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	readTo := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -249,8 +252,12 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 			   sleep_start = EXCLUDED.sleep_start,
 			   sleep_end = EXCLUDED.sleep_end,
 			   in_bed_start = EXCLUDED.in_bed_start,
-			   in_bed_end = EXCLUDED.in_bed_end
-			 WHERE sleep_sessions.derived
+			   in_bed_end = EXCLUDED.in_bed_end,
+			   derived = true,
+			   summary_source = NULL
+			 WHERE (sleep_sessions.derived
+			        OR (sleep_sessions.summary_source IS NOT NULL
+			            AND EXCLUDED.core + EXCLUDED.deep + EXCLUDED.rem > 0))
 			   AND (sleep_sessions.total_sleep, sleep_sessions.asleep, sleep_sessions.core, sleep_sessions.deep,
 			        sleep_sessions.rem, sleep_sessions.in_bed, sleep_sessions.sleep_start, sleep_sessions.sleep_end,
 			        sleep_sessions.in_bed_start, sleep_sessions.in_bed_end)

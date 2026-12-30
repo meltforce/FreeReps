@@ -326,14 +326,53 @@ without a Withings account.
 4. **Sync starts automatically** every 30 minutes. Use "Sync now" for an
    immediate run; Settings > Import Logs carries the outcome.
 
+### WHOOP (experimental)
+
+WHOOP writes sleep into Apple Health without stages, so Deep, REM and Core stay
+at zero. FreeReps reads the hours per stage from the WHOOP API instead. Syncs
+every 30 minutes; the first sync reads the whole history.
+
+**Data synced:** hours of light (stored as Core), slow wave (Deep) and REM sleep
+and time in bed per night, naps included. WHOOP reports no times for the single
+stages, so these nights have no hypnogram. Recovery, strain and the other WHOOP
+scores are not read. What WHOOP writes into Apple Health, workouts and heart rate
+included, keeps arriving that way.
+
+A night that Apple Watch or Oura recorded with stages is left as it is,
+whatever the source priority says.
+
+This integration is maintained without a WHOOP device to test against. If the
+API changes and nobody can help to test, it may be removed.
+
+#### WHOOP Setup
+
+1. **Create an app** in the [WHOOP Developer Dashboard](https://developer.whoop.com/docs/developing/getting-started)
+   with your own WHOOP account. It needs a membership, and no approval for your
+   own use. Read the [API Terms of Use](https://developer.whoop.com/api-terms-of-use/)
+   first: you accept them, and they restrict permanent copies of WHOOP data
+   unless the owner of the data authorizes them. FreeReps stores the nights
+   permanently.
+   - Redirect URL: the exact value shown under Settings > WHOOP. See
+     [Redirect URIs](#redirect-uris).
+   - Scope: `read:sleep`
+
+2. **Enter credentials in FreeReps**: Settings > WHOOP, enter Client ID and
+   Client Secret, click "Save credentials".
+
+3. **Authorize**: Click "Authorize with WHOOP" and approve access.
+
+4. **Sync starts automatically** every 30 minutes. Use "Sync now" for an
+   immediate run; Settings > Import Logs carries the outcome.
+
 ### Redirect URIs
 
-Both OAuth integrations need a redirect URI registered with the provider, and it
+The OAuth integrations need a redirect URI registered with the provider, and it
 has to match what FreeReps sends — the provider compares the value from the start
 of the flow with the one sent when the code is exchanged.
 
 **FreeReps derives it per request** from the origin you reached it on:
-`https://<host>/oura/callback` and `https://<host>/withings/callback`. A reverse
+`https://<host>/oura/callback`, `https://<host>/withings/callback` and
+`https://<host>/whoop/callback`. A reverse
 proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` are honoured. The current value
 is shown in the Settings tab of each integration, which is the value to paste into
 the provider's form.
@@ -559,6 +598,7 @@ loops, so a syncer that stopped running is covered as well:
 | 9206 / 9207 / 9208 | the Withings, Oura or Hevy sync keeps succeeding without storing a row for 7 days, 48 hours or 14 days |
 | 9209 | the openGym sync failed the configured number of times in a row, including a run with a refused workout |
 | 9210 | the openGym sync keeps succeeding without storing a new or changed workout for 14 days |
+| 9211 | the WHOOP sync failed the configured number of times in a row |
 
 Two formats are available, chosen per deployment under Settings → Alerts.
 

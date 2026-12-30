@@ -29,6 +29,7 @@ type Config struct {
 	Hevy           HevyConfig      `yaml:"hevy"`
 	OpenGym        OpenGymConfig   `yaml:"opengym"`
 	Withings       WithingsConfig  `yaml:"withings"`
+	Whoop          WhoopConfig     `yaml:"whoop"`
 	Alerts         AlertsConfig    `yaml:"alerts"`
 	SourcePriority []string        `yaml:"source_priority"`
 
@@ -159,6 +160,16 @@ type WithingsConfig struct {
 	RawSyncInterval string `yaml:"sync_interval"`
 }
 
+// WhoopConfig holds server-wide WHOOP sync settings. Per-user credentials are
+// stored in the database. There is no backfill window: the first sync reads the
+// whole history, which is 25 nights per request.
+type WhoopConfig struct {
+	SyncInterval time.Duration `yaml:"-"`
+
+	// RawSyncInterval is the YAML representation; parsed into SyncInterval by Load.
+	RawSyncInterval string `yaml:"sync_interval"`
+}
+
 // AlertsConfig seeds the alert channel on first start. The values then live in
 // the database and are edited in the Settings UI (internal/alerts), so this block
 // is read once per fresh database and ignored afterwards — a redeploy must not
@@ -235,6 +246,9 @@ func Load(path string) (*Config, error) {
 		Withings: WithingsConfig{
 			RawSyncInterval: "30m",
 			BackfillDays:    90,
+		},
+		Whoop: WhoopConfig{
+			RawSyncInterval: "30m",
 		},
 		// Thresholds decided on 2026-09-20, see DECISIONS.md: three failed runs
 		// at a 30-minute sync interval keep transient DNS failures out of the
@@ -333,6 +347,19 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("parsing withings.sync_interval: %w", err)
 		}
 		cfg.Withings.SyncInterval = d
+	}
+
+	// Parse WHOOP sync interval.
+	if cfg.Whoop.RawSyncInterval != "" {
+		d, err := time.ParseDuration(cfg.Whoop.RawSyncInterval)
+		if err != nil {
+			return nil, fmt.Errorf("parsing whoop.sync_interval: %w", err)
+		}
+		cfg.Whoop.SyncInterval = d
+	}
+	// time.NewTicker panics on it.
+	if cfg.Whoop.SyncInterval <= 0 {
+		return nil, fmt.Errorf("whoop.sync_interval must be positive")
 	}
 
 	// Parse the alert durations.

@@ -18,6 +18,7 @@ import (
 	"github.com/claude/freereps/internal/opengym"
 	"github.com/claude/freereps/internal/oura"
 	"github.com/claude/freereps/internal/storage"
+	"github.com/claude/freereps/internal/whoop"
 	"github.com/claude/freereps/internal/withings"
 	"github.com/go-chi/chi/v5"
 	"github.com/meltforce/meltkit/pkg/auth"
@@ -58,6 +59,10 @@ type Server struct {
 	// Withings integration (nil if not wired up)
 	withingsTokenMgr *withings.TokenManager
 	withingsSyncer   *withings.Syncer
+
+	// WHOOP integration (nil if not wired up)
+	whoopTokenMgr *whoop.TokenManager
+	whoopSyncer   *whoop.Syncer
 
 	// baseURL overrides the origin the OAuth redirect URIs are built from. Empty
 	// means: derive it from the request that starts the flow.
@@ -133,6 +138,13 @@ func requestOrigin(r *http.Request) string {
 // Must be called before the server starts handling requests.
 func (s *Server) SetAlerts(w *alerts.Watcher) {
 	s.alerts = w
+}
+
+// SetWhoop configures the WHOOP integration components.
+// Must be called before the server starts handling requests.
+func (s *Server) SetWhoop(tm *whoop.TokenManager, syncer *whoop.Syncer) {
+	s.whoopTokenMgr = tm
+	s.whoopSyncer = syncer
 }
 
 // SetWithings configures the Withings integration components.
@@ -349,6 +361,16 @@ func (s *Server) routes() {
 			r.Delete("/disconnect", s.handleWithingsDisconnect)
 		})
 		r.Get("/withings/callback", s.handleWithingsCallback)
+
+		// WHOOP integration
+		r.Route("/api/v1/whoop", func(r chi.Router) {
+			r.Get("/status", s.handleWhoopStatus)
+			r.Put("/credentials", s.handleWhoopCredentials)
+			r.Post("/authorize", s.handleWhoopAuthorize)
+			r.Post("/sync", s.handleWhoopSync)
+			r.Delete("/disconnect", s.handleWhoopDisconnect)
+		})
+		r.Get("/whoop/callback", s.handleWhoopCallback)
 
 		// Hevy integration
 		r.Route("/api/v1/hevy", func(r chi.Router) {

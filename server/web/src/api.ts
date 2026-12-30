@@ -875,6 +875,56 @@ export async function disconnectWithings(): Promise<void> {
   if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
 }
 
+// --- WHOOP Integration ---
+
+export interface WhoopStatus {
+  configured: boolean;
+  connected: boolean;
+  /** The redirect URI this instance will use; register it with the provider. */
+  redirect_uri?: string;
+  client_id?: string;
+  expires_at?: string;
+  /** RFC3339. Absent until the full history was read once. */
+  last_sync?: string;
+}
+
+export async function fetchWhoopStatus(): Promise<WhoopStatus> {
+  const res = await fetch(`${BASE}/whoop/status`);
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+  return res.json();
+}
+
+export async function saveWhoopCredentials(
+  clientId: string,
+  clientSecret: string,
+): Promise<void> {
+  const res = await fetch(`${BASE}/whoop/credentials`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: clientId, client_secret: clientSecret }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `${res.status}: ${res.statusText}`);
+  }
+}
+
+export async function authorizeWhoop(): Promise<{ authorize_url: string }> {
+  const res = await fetch(`${BASE}/whoop/authorize`, { method: "POST" });
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+  return res.json();
+}
+
+export async function triggerWhoopSync(): Promise<void> {
+  const res = await fetch(`${BASE}/whoop/sync`, { method: "POST" });
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+}
+
+export async function disconnectWhoop(): Promise<void> {
+  const res = await fetch(`${BASE}/whoop/disconnect`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+}
+
 // --- Hevy Integration ---
 
 export interface HevyStatus {

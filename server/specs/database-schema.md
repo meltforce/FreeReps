@@ -82,6 +82,7 @@ CREATE TABLE sleep_sessions (
     in_bed_start    TIMESTAMPTZ,
     in_bed_end      TIMESTAMPTZ,
     derived         BOOLEAN     NOT NULL DEFAULT false,
+    summary_source  TEXT,
     UNIQUE (user_id, date)
 );
 ```
@@ -93,6 +94,10 @@ removed when their stages no longer produce a session on their date. A derived
 session whose stages are not stored is kept unchanged. A derived
 session's `date` is the calendar day its night ends on in
 `ingest.session_timezone`.
+
+`summary_source` names the source of a session that reports hours per stage but
+no segments (`WHOOP`), and is NULL otherwise. Such a session never replaces one
+with stages, and gives way to one that arrives later.
 
 ### `sleep_stages` (Hypertable)
 
@@ -362,6 +367,25 @@ CREATE TABLE withings_sync_state (
 passed back as `lastupdate`. It is Unix seconds rather than a date because the
 API filters to the second, and it comes from the server rather than the local
 clock so the delta window does not depend on clock skew.
+
+### `whoop_tokens` (Regular)
+
+```sql
+CREATE TABLE whoop_tokens (
+    user_id       INTEGER     NOT NULL PRIMARY KEY,
+    client_id     TEXT        NOT NULL DEFAULT '',
+    client_secret TEXT        NOT NULL DEFAULT '',
+    access_token  TEXT        NOT NULL DEFAULT '',
+    refresh_token TEXT        NOT NULL DEFAULT '',
+    token_type    TEXT        NOT NULL DEFAULT 'Bearer',
+    expires_at    TIMESTAMPTZ NOT NULL DEFAULT '1970-01-01',
+    last_sync     TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+`last_sync` is NULL until the whole history was read once.
 
 ### `metric_allowlist` (Regular)
 

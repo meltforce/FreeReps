@@ -26,6 +26,7 @@ import (
 	"github.com/claude/freereps/internal/oura"
 	"github.com/claude/freereps/internal/server"
 	"github.com/claude/freereps/internal/storage"
+	"github.com/claude/freereps/internal/whoop"
 	"github.com/claude/freereps/internal/withings"
 	mcpserver "github.com/mark3labs/mcp-go/server"
 	"github.com/meltforce/meltkit/pkg/auth"
@@ -182,6 +183,15 @@ func main() {
 
 	srv.SetWithings(withingsTokenMgr, withingsSyncer)
 	log.Info("withings sync started", "interval", cfg.Withings.SyncInterval)
+
+	// Start WHOOP sync (always runs; no-ops if no users have authorized)
+	whoopClient := whoop.NewClient()
+	whoopTokenMgr := whoop.NewTokenManager(db, whoopClient)
+	whoopSyncer := whoop.NewSyncer(whoopClient, whoopTokenMgr, db, cfg.Whoop, log)
+	go whoopSyncer.Run(syncCtx)
+
+	srv.SetWhoop(whoopTokenMgr, whoopSyncer)
+	log.Info("whoop sync started", "interval", cfg.Whoop.SyncInterval)
 
 	// Start the alert watcher. It reads import_logs rather than hooking into the
 	// syncers above, so a syncer that stopped running is also covered

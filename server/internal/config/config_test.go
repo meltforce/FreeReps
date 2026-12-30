@@ -394,3 +394,18 @@ func TestAuthBlock(t *testing.T) {
 		t.Fatal("AllowsEmail")
 	}
 }
+
+// TestWhoopSyncInterval catches a WHOOP sync without a default interval, and a
+// configured zero reaching time.NewTicker, which panics at startup.
+func TestWhoopSyncInterval(t *testing.T) {
+	cfg, err := Load(writeTemp(t, validYAML))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Whoop.SyncInterval != 30*time.Minute {
+		t.Errorf("whoop.sync_interval = %v, want 30m", cfg.Whoop.SyncInterval)
+	}
+	if _, err := Load(writeTemp(t, validYAML+"\nwhoop:\n  sync_interval: \"0s\"\n")); err == nil {
+		t.Error("whoop.sync_interval 0s was accepted")
+	}
+}
