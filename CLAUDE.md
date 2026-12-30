@@ -50,6 +50,8 @@ A new test carries a doc comment saying which failure it would catch.
 GitHub `meltforce/FreeReps` is canonical. Work on a `claude/*` branch (Codex:
 `codex/*`), open a PR from the template and enable auto-merge (squash) when
 opening it; it merges once `test`, `lint`, `e2e`, `ios` and `review` are green.
+A PR that touches `.github/` or the TestFlight upload path also needs `codex`, a
+clean Codex review of its head commit (`scripts/codex-gate.sh`).
 No push to `main`. Stage paths explicitly, never `git add -A`. A parallel
 session on the same machine works in a git worktree of its own.
 

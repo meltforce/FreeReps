@@ -16,8 +16,8 @@
 #     directories below.
 #   * App Store Connect rejects an App Intent description that contains "apple"
 #     or "iphone" (ITMS-90626), and reports it by mail after the upload; build
-#     2.2.0 (3) was rejected that way. The check below reads the archived intent
-#     metadata and stops before the upload instead.
+#     2.2.0 (3) was rejected that way. tools/check-intent-metadata.sh reads the
+#     archived intent metadata and stops before the upload instead.
 #
 # The upload needs the Apple account of team R43S29F4G5 signed in under Xcode →
 # Settings → Accounts; without it the export fails with "Failed to Use Accounts".
@@ -47,12 +47,7 @@ version="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShor
 build="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$info")"
 echo "archived FreeReps ${version} (${build}) at ${archive}"
 
-actions="$archive/Products/Applications/FreeReps.app/Metadata.appintents/extract.actionsdata"
-if grep -q -i -E 'apple|iphone' "$actions"; then
-    echo "App Intent metadata contains 'apple' or 'iphone', which App Store Connect rejects (ITMS-90626):" >&2
-    strings "$actions" | grep -i -E 'apple|iphone' >&2 || true
-    exit 1
-fi
+tools/check-intent-metadata.sh "$archive"
 
 if $export_only; then
     cp "$options" "$out/ExportOptions.plist"
