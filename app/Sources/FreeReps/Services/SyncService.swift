@@ -754,10 +754,18 @@ final class SyncService: ObservableObject {
                         print("Anchored sync: \(target.name): \(spans.count) added samples, \(ranges.count) range(s)")
                     }
                     var count = 0
+                    // An unreadable route may stay unreadable, so it must not hold back
+                    // the ranges after it. Any other error ends the target at once.
+                    var unreadable: UnreadableRoute?
                     for range in ranges {
                         try Task.checkCancellation()
-                        count += try await target.sync(range.start, range.end)
+                        do {
+                            count += try await target.sync(range.start, range.end)
+                        } catch let error as UnreadableRoute {
+                            unreadable = error
+                        }
                     }
+                    if let unreadable { throw unreadable }
                     if let newAnchor { SyncAnchors.save(newAnchor, for: target.id) }
                     total += count
                     if count > 0 {
@@ -1084,6 +1092,12 @@ final class SyncService: ObservableObject {
 
     // MARK: - Workout route sync
 
+    /// HealthKit failed to read a route. Thrown once the readable ones are sent.
+    private struct UnreadableRoute: LocalizedError {
+        let underlying: Error
+        var errorDescription: String? { underlying.localizedDescription }
+    }
+
     /// Sends the routes of the workouts in a time range.
     ///
     /// `anchored` is for a range that comes from the added routes themselves. A route
@@ -1149,7 +1163,7 @@ final class SyncService: ObservableObject {
                 }
             }
         }
-        if anchored, let readError { throw readError }
+        if anchored, let readError { throw UnreadableRoute(underlying: readError) }
         return total
     }
 
