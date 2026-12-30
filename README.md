@@ -792,6 +792,7 @@ an identity, so a health check needs no credentials.
 | [`server/specs/`](server/specs/) | Wire formats and payload shapes of the ingest sources. |
 | [`app/README.md`](app/README.md) | The iOS companion app. |
 | [`docs/mcp-server.md`](docs/mcp-server.md) | The MCP server in detail. |
+| [`SECURITY.md`](SECURITY.md) | How to report a vulnerability privately. |
 
 ## Support
 
