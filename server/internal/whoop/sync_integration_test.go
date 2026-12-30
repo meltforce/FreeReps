@@ -23,7 +23,9 @@ const syncTestUser = 4252
 // catches the parts not fitting together, a second sync that reads the whole
 // history again, and a failed one that moves the window past nights it never
 // stored. It also catches a night staying on its old date after WHOOP moved it,
-// and an empty answer deleting nights.
+// and an empty answer deleting nights. Reconnecting while a sync reads must
+// leave the new connection its full history, and a second sync started then
+// must not read next to the first.
 func TestSyncUser(t *testing.T) {
 	dsn := os.Getenv("FREEREPS_TEST_DSN")
 	if dsn == "" {
@@ -64,7 +66,12 @@ func TestSyncUser(t *testing.T) {
 	end := time.Now().UTC().Truncate(24 * time.Hour).Add(-18 * time.Hour)
 	var starts []string
 	fail, empty := false, false
+	var during func() // runs once, while WHOOP answers
 	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if f := during; f != nil {
+			during = nil
+			f()
+		}
 		starts = append(starts, r.URL.Query().Get("start"))
 		if fail {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -138,6 +145,23 @@ func TestSyncUser(t *testing.T) {
 		t.Errorf("nights %q after the sleep moved, want only %s", got, want)
 	}
 
+	requests := len(starts)
+	during = func() {
+		s.SyncUser(ctx, syncTestUser)
+		if err := db.ConnectWhoop(ctx, storage.WhoopToken{
+			UserID: syncTestUser, AccessToken: "b", RefreshToken: "r", ExpiresAt: time.Now().Add(time.Hour),
+		}); err != nil {
+			t.Error(err)
+		}
+	}
+	s.SyncUser(ctx, syncTestUser)
+	if len(starts) != requests+1 {
+		t.Errorf("%d requests, want one: a second sync ran next to the first", len(starts)-requests)
+	}
+	if lastSync() != nil {
+		t.Error("a sync of the previous connection marked the new one as complete")
+	}
+
 	rows, err := db.Pool.Query(ctx,
 		`SELECT status || ' ' || sleep_sessions FROM import_logs WHERE user_id = $1 AND source = 'whoop_sync' ORDER BY id`, syncTestUser)
 	if err != nil {
@@ -152,7 +176,7 @@ func TestSyncUser(t *testing.T) {
 		}
 		runs = append(runs, r)
 	}
-	if fmt.Sprint(runs) != "[error 0 success 1 success 0 success 0 success 1]" {
+	if fmt.Sprint(runs) != "[error 0 success 1 success 0 success 0 success 1 error 0]" {
 		t.Errorf("import log %v", runs)
 	}
 }

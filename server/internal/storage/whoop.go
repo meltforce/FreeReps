@@ -22,6 +22,7 @@ type WhoopToken struct {
 	TokenType    string
 	ExpiresAt    time.Time
 	LastSync     *time.Time // nil until the full history was read once
+	ConnectedAt  time.Time  // changes with every authorization
 }
 
 // UpsertWhoopCredentials stores or updates a user's WHOOP app credentials
@@ -59,14 +60,33 @@ func (db *DB) UpdateWhoopToken(ctx context.Context, tok WhoopToken) error {
 	return nil
 }
 
+// ConnectWhoop stores the token pair of a new authorization. The user may have
+// signed in with another WHOOP account, so the next sync reads the full history
+// again, and a sync still running for the previous connection can no longer
+// record itself (SetWhoopLastSync).
+func (db *DB) ConnectWhoop(ctx context.Context, tok WhoopToken) error {
+	tag, err := db.Pool.Exec(ctx,
+		`UPDATE whoop_tokens SET access_token = $2, refresh_token = $3, token_type = $4,
+		        expires_at = $5, last_sync = NULL, created_at = clock_timestamp(), updated_at = NOW()
+		 WHERE user_id = $1`,
+		tok.UserID, tok.AccessToken, tok.RefreshToken, tok.TokenType, tok.ExpiresAt)
+	if err != nil {
+		return fmt.Errorf("storing whoop connection: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("storing whoop connection: no credentials stored for user %d", tok.UserID)
+	}
+	return nil
+}
+
 // GetWhoopToken returns the stored credentials and tokens, or nil.
 func (db *DB) GetWhoopToken(ctx context.Context, userID int) (*WhoopToken, error) {
 	var tok WhoopToken
 	err := db.Pool.QueryRow(ctx,
-		`SELECT user_id, client_id, client_secret, access_token, refresh_token, token_type, expires_at, last_sync
+		`SELECT user_id, client_id, client_secret, access_token, refresh_token, token_type, expires_at, last_sync, created_at
 		 FROM whoop_tokens WHERE user_id = $1`, userID).
 		Scan(&tok.UserID, &tok.ClientID, &tok.ClientSecret, &tok.AccessToken, &tok.RefreshToken,
-			&tok.TokenType, &tok.ExpiresAt, &tok.LastSync)
+			&tok.TokenType, &tok.ExpiresAt, &tok.LastSync, &tok.ConnectedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -76,11 +96,18 @@ func (db *DB) GetWhoopToken(ctx context.Context, userID int) (*WhoopToken, error
 	return &tok, nil
 }
 
-// SetWhoopLastSync records the start of a sync that stored everything it read.
-func (db *DB) SetWhoopLastSync(ctx context.Context, userID int, at time.Time) error {
-	if _, err := db.Pool.Exec(ctx,
-		`UPDATE whoop_tokens SET last_sync = $2, updated_at = NOW() WHERE user_id = $1`, userID, at); err != nil {
+// SetWhoopLastSync records the start of a sync that stored everything it read
+// from the connection made at connectedAt. For any other connection it fails: a
+// new one would skip its history.
+func (db *DB) SetWhoopLastSync(ctx context.Context, userID int, connectedAt, at time.Time) error {
+	tag, err := db.Pool.Exec(ctx,
+		`UPDATE whoop_tokens SET last_sync = $3, updated_at = NOW() WHERE user_id = $1 AND created_at = $2`,
+		userID, connectedAt, at)
+	if err != nil {
 		return fmt.Errorf("setting whoop last sync: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("setting whoop last sync: the connection was replaced")
 	}
 	return nil
 }

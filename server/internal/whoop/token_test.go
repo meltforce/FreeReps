@@ -17,6 +17,8 @@ import (
 type fakeStore struct {
 	mu  sync.Mutex
 	tok *storage.WhoopToken
+
+	connected int // calls of ConnectWhoop
 }
 
 func (f *fakeStore) GetWhoopToken(context.Context, int) (*storage.WhoopToken, error) {
@@ -34,6 +36,11 @@ func (f *fakeStore) UpdateWhoopToken(_ context.Context, t storage.WhoopToken) er
 	defer f.mu.Unlock()
 	f.tok.AccessToken, f.tok.RefreshToken, f.tok.ExpiresAt = t.AccessToken, t.RefreshToken, t.ExpiresAt
 	return nil
+}
+
+func (f *fakeStore) ConnectWhoop(ctx context.Context, t storage.WhoopToken) error {
+	f.connected++
+	return f.UpdateWhoopToken(ctx, t)
 }
 
 func (f *fakeStore) DeleteWhoopToken(context.Context, int) error {
@@ -116,7 +123,23 @@ func TestRejectedRefresh(t *testing.T) {
 	}
 }
 
-// TestAuthorizeAndExchange catches a consent request without the offline scope,
+// TestUnknownErrorCode catches free text in the error field reaching the import
+// log, which users paste into public issues.
+func TestUnknownErrorCode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprint(w, `{"error":"private text"}`)
+	}))
+	t.Cleanup(srv.Close)
+	tm := &TokenManager{store: expired(), httpClient: srv.Client(), tokenURL: srv.URL}
+	_, err := tm.GetValidToken(context.Background(), 1)
+	if err == nil || !strings.Contains(err.Error(), "400") || strings.Contains(err.Error(), "private") {
+		t.Errorf("error = %v, want the status alone", err)
+	}
+}
+
+// TestAuthorizeAndExchange catches a new authorization stored like a refresh,
+// which would skip the history of another WHOOP account. It also catches a consent request without the offline scope,
 // after which WHOOP sends no refresh token and the sync ends after an hour.
 func TestAuthorizeAndExchange(t *testing.T) {
 	store := &fakeStore{tok: &storage.WhoopToken{UserID: 1, ClientID: "cid", ClientSecret: "sec"}}
@@ -134,7 +157,7 @@ func TestAuthorizeAndExchange(t *testing.T) {
 	if err := tm.ExchangeCode(context.Background(), "code", redirect, 1); err != nil {
 		t.Fatal(err)
 	}
-	if store.tok.AccessToken != "a2" || time.Until(store.tok.ExpiresAt) < 50*time.Minute {
+	if store.connected != 1 || store.tok.AccessToken != "a2" || time.Until(store.tok.ExpiresAt) < 50*time.Minute {
 		t.Errorf("stored %+v", store.tok)
 	}
 }

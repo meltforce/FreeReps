@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,7 @@ const (
 type tokenStore interface {
 	GetWhoopToken(ctx context.Context, userID int) (*storage.WhoopToken, error)
 	UpdateWhoopToken(ctx context.Context, tok storage.WhoopToken) error
+	ConnectWhoop(ctx context.Context, tok storage.WhoopToken) error
 	DeleteWhoopToken(ctx context.Context, userID int) error
 }
 
@@ -103,7 +105,7 @@ func (tm *TokenManager) ExchangeCode(ctx context.Context, code, redirectURI stri
 		"grant_type":   {"authorization_code"},
 		"code":         {code},
 		"redirect_uri": {redirectURI},
-	})
+	}, tm.store.ConnectWhoop)
 	return err
 }
 
@@ -130,7 +132,7 @@ func (tm *TokenManager) validToken(ctx context.Context, userID int) (string, err
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {stored.RefreshToken},
 		"scope":         {"offline"},
-	})
+	}, tm.store.UpdateWhoopToken)
 }
 
 // Disconnect revokes the access at WHOOP and removes everything stored for the
@@ -153,8 +155,17 @@ func (tm *TokenManager) Disconnect(ctx context.Context, userID int) (revokeErr, 
 	return revokeErr, tm.store.DeleteWhoopToken(ctx, userID)
 }
 
-// requestToken posts to the token endpoint and stores the pair it returns.
-func (tm *TokenManager) requestToken(ctx context.Context, stored *storage.WhoopToken, form url.Values) (string, error) {
+// oauthErrors are the codes of RFC 6749, section 5.2. Any other value in the
+// error field could be text about the user and is not repeated.
+var oauthErrors = []string{
+	"invalid_request", "invalid_client", "invalid_grant",
+	"unauthorized_client", "unsupported_grant_type", "invalid_scope",
+}
+
+// requestToken posts to the token endpoint and hands the pair it returns to
+// save.
+func (tm *TokenManager) requestToken(ctx context.Context, stored *storage.WhoopToken, form url.Values,
+	save func(context.Context, storage.WhoopToken) error) (string, error) {
 	op := form.Get("grant_type")
 	form.Set("client_id", stored.ClientID)
 	form.Set("client_secret", stored.ClientSecret)
@@ -179,6 +190,9 @@ func (tm *TokenManager) requestToken(ctx context.Context, stored *storage.WhoopT
 			Error string `json:"error"`
 		}
 		_ = json.Unmarshal(body, &e) // the code is a bonus; the status is enough
+		if !slices.Contains(oauthErrors, e.Error) {
+			e.Error = ""
+		}
 		return "", &APIError{Op: op, Status: resp.StatusCode, Code: e.Error}
 	}
 
@@ -189,7 +203,7 @@ func (tm *TokenManager) requestToken(ctx context.Context, stored *storage.WhoopT
 	if tok.AccessToken == "" || tok.RefreshToken == "" {
 		return "", fmt.Errorf("whoop %s returned no token pair", op)
 	}
-	if err := tm.store.UpdateWhoopToken(ctx, storage.WhoopToken{
+	if err := save(ctx, storage.WhoopToken{
 		UserID:       stored.UserID,
 		AccessToken:  tok.AccessToken,
 		RefreshToken: tok.RefreshToken,

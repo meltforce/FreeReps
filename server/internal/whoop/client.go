@@ -85,6 +85,11 @@ func (c *Client) GetSleeps(ctx context.Context, token string, from time.Time) ([
 		if err := json.Unmarshal(body, &page); err != nil {
 			return nil, fmt.Errorf("decoding whoop sleeps: %w", err)
 		}
+		// null, {} and other shapes decode without an error and would end the
+		// history here, for good once the sync counts as complete.
+		if page.Records == nil {
+			return nil, fmt.Errorf("whoop sleeps response has no records")
+		}
 		sleeps = append(sleeps, page.Records...)
 		if page.NextToken == "" {
 			return sleeps, nil

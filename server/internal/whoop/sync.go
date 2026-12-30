@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/claude/freereps/internal/config"
@@ -23,6 +24,11 @@ type Syncer struct {
 	db       *storage.DB
 	cfg      config.WhoopConfig
 	log      *slog.Logger
+
+	// running holds the users with a sync in progress. A user can start a sync
+	// as often as they like, and each would read the same nights again, the
+	// first one the full history.
+	running sync.Map
 }
 
 // NewSyncer creates a WHOOP sync.
@@ -62,8 +68,15 @@ type syncStats struct {
 	removed   int // no longer at WHOOP on that date
 }
 
-// SyncUser syncs one user and writes an import log.
+// SyncUser syncs one user and writes an import log. It does nothing while
+// another sync of the same user runs.
 func (s *Syncer) SyncUser(ctx context.Context, userID int) {
+	if _, busy := s.running.LoadOrStore(userID, struct{}{}); busy {
+		s.log.Info("whoop sync already running", "user_id", userID)
+		return
+	}
+	defer s.running.Delete(userID)
+
 	start := time.Now()
 	stats, err := s.syncSleep(ctx, userID, start)
 	if err != nil {
@@ -90,16 +103,13 @@ func syncWindow(lastSync *time.Time, loc *time.Location) (from, firstDate time.T
 
 func (s *Syncer) syncSleep(ctx context.Context, userID int, now time.Time) (syncStats, error) {
 	var stats syncStats
-	token, err := s.tokenMgr.GetValidToken(ctx, userID)
-	if err != nil {
-		return stats, err
-	}
 	stored, err := s.db.GetWhoopToken(ctx, userID)
 	if err != nil {
 		return stats, err
 	}
-	if stored == nil {
-		return stats, fmt.Errorf("whoop was disconnected during the sync")
+	token, err := s.tokenMgr.GetValidToken(ctx, userID)
+	if err != nil {
+		return stats, err
 	}
 
 	loc := s.db.Location()
@@ -107,6 +117,15 @@ func (s *Syncer) syncSleep(ctx context.Context, userID int, now time.Time) (sync
 	sleeps, err := s.client.GetSleeps(ctx, token, from)
 	if err != nil {
 		return stats, err
+	}
+	// The sleeps belong to the connection they were read with. Reading a long
+	// history takes minutes, in which the user can connect another account.
+	current, err := s.db.GetWhoopToken(ctx, userID)
+	if err != nil {
+		return stats, err
+	}
+	if stored == nil || current == nil || !current.ConnectedAt.Equal(stored.ConnectedAt) {
+		return stats, fmt.Errorf("the whoop connection changed during the sync")
 	}
 	nights, counts := MapNights(sleeps, userID, loc)
 	stats.nightCounts = counts
@@ -131,7 +150,7 @@ func (s *Syncer) syncSleep(ctx context.Context, userID int, now time.Time) (sync
 	if stats.removed, err = s.removeMoved(ctx, userID, sleeps, firstDate, loc); err != nil {
 		return stats, err
 	}
-	return stats, s.db.SetWhoopLastSync(ctx, userID, now)
+	return stats, s.db.SetWhoopLastSync(ctx, userID, stored.ConnectedAt, now)
 }
 
 // removeMoved drops the stored nights of the fetched range that WHOOP no longer

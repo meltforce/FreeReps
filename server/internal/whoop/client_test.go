@@ -50,6 +50,25 @@ func TestGetSleepsFollowsPages(t *testing.T) {
 	}
 }
 
+// TestGetSleepsRefusesAPageWithoutRecords catches a malformed second page being
+// read as the end: the sync would count as complete and never fetch the older
+// nights.
+func TestGetSleepsRefusesAPageWithoutRecords(t *testing.T) {
+	for _, body := range []string{`null`, `{}`, `{"records":null}`} {
+		calls := 0
+		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			if calls++; calls == 1 {
+				_, _ = fmt.Fprint(w, `{"records":[{"score_state":"SCORED"}],"next_token":"n2"}`)
+				return
+			}
+			_, _ = fmt.Fprint(w, body)
+		})
+		if got, err := c.GetSleeps(context.Background(), "tok", time.Time{}); err == nil {
+			t.Errorf("%s: %d sleeps and no error", body, len(got))
+		}
+	}
+}
+
 // TestGetSleepsWithoutStart catches a first sync that asks for a range instead
 // of the whole history.
 func TestGetSleepsWithoutStart(t *testing.T) {
