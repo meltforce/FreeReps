@@ -35,29 +35,4 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           DRAFT: ${{ github.event.pull_request.draft }}
-        run: |
-          count=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files)
-          rc=0
-          gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate | jq -s add \
-            | scripts/codex-gate.sh paths "$count" || rc=$?
-          case $rc in
-            0) ;;
-            1) echo "The upload path is unchanged; no Codex review needed."; exit 0 ;;
-            *) echo "::error::Could not read the changed files."; exit 1 ;;
-          esac
-          if [ "$DRAFT" = true ]; then
-            echo "::error::Changes the upload path. Codex reviews it once the PR is marked ready."
-            exit 1
-          fi
-          for _ in $(seq 50); do
-            rc=0
-            gh api "repos/$REPO/issues/$PR/comments?per_page=100" --paginate | jq -s add \
-              | scripts/codex-gate.sh verdict "$HEAD_SHA" || rc=$?
-            case $rc in
-              0) echo "Codex reviewed $HEAD_SHA without open findings."; exit 0 ;;
-              1) echo "::error::Codex has open findings on $HEAD_SHA."; exit 1 ;;
-            esac
-            sleep 30
-          done
-          echo "::error::No Codex review of $HEAD_SHA after 25 minutes. Comment '@codex review', then re-run this check."
-          exit 1
+        run: scripts/codex-gate.sh check
