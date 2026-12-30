@@ -36,6 +36,17 @@ if ! grep -q 'BEGIN PRIVATE KEY' "$work/key.p8"; then
     exit 1
 fi
 
+# The Tailscale action points the runner's DNS at the tailnet, which does not
+# answer for public names here, so xcodebuild would not find Apple. The tailnet
+# is no longer needed; this is the reset the action itself does in its cleanup.
+networksetup -setdnsservers Ethernet Empty
+networksetup -setsearchdomains Ethernet Empty
+if ! curl -sS -o /dev/null --max-time 20 --retry 6 --retry-delay 5 --retry-all-errors \
+    https://api.appstoreconnect.apple.com/; then
+    echo "App Store Connect is not reachable after leaving the tailnet's DNS" >&2
+    exit 1
+fi
+
 export_archive() { # export_archive <destination> <output directory>
     cp "$here/../../app/ExportOptions.plist" "$work/options.plist"
     /usr/libexec/PlistBuddy -c "Set :destination $1" \
