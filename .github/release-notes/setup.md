@@ -6,7 +6,8 @@
 git clone https://github.com/meltforce/FreeReps.git
 cd FreeReps
 cp server/config.example.yaml server/config.yaml
-# Edit config.yaml — set the database password, choose Tailscale or application login
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > server/.env
+# Edit config.yaml: choose Tailscale or application login
 cd server && docker compose up -d
 ```
 

@@ -101,3 +101,20 @@ for (const [width, rows] of [[390, [2, 2, 2, 1]], [1280, [4, 3]]] as const) {
     for (const row of byRow) expect(Math.max(...row.map(b => b.right))).toBe(width);
   });
 }
+
+// The alert channel belongs to the instance, and its routes answer 404 to a
+// non-admin. A tab shown anyway would greet every other user with an error.
+for (const admin of [true, false]) {
+  test(`the Alerts tab with is_admin ${admin}`, async ({ page }) => {
+    await page.route("**/api/v1/me", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), is_admin: admin } });
+    });
+    const me = page.waitForResponse("**/api/v1/me");
+    await page.goto("/settings");
+    await me;
+    await expect(page.getByRole("button", { name: "Ingest", exact: true })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("button", { name: "Alerts", exact: true })).toHaveCount(admin ? 1 : 0);
+  });
+}

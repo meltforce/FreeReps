@@ -13,7 +13,7 @@ database:
   port: 5432
   name: "freereps"
   user: "freereps"
-  password: "freereps"
+  password: "freereps"   # with Docker Compose, POSTGRES_PASSWORD in .env replaces it
   sslmode: "disable"
 
 tailscale:
