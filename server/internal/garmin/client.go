@@ -133,10 +133,13 @@ func (c *Client) ListRuns(ctx context.Context, apiKey string, since time.Time) (
 		var page []struct {
 			ActivityID int64 `json:"activityId"`
 		}
-		if len(body) > 0 {
-			if err := json.Unmarshal(body, &page); err != nil {
-				return nil, fmt.Errorf("decoding the activity list: %w", err)
-			}
+		if err := json.Unmarshal(body, &page); err != nil {
+			return nil, fmt.Errorf("decoding the activity list: %w", err)
+		}
+		// Only [] ends the list. Taking null or an empty body for the end would
+		// complete the import with part of the history.
+		if page == nil {
+			return nil, errors.New("decoding the activity list: null instead of a list")
 		}
 		if len(page) == 0 {
 			return ids, nil

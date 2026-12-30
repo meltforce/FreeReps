@@ -31,7 +31,8 @@ claim. The other calls send `Authorization: Bearer <token>`.
 
 **List.** Query: `start` (offset), `limit`, `activityType=running`, `startDate`
 (`YYYY-MM-DD`). The response is a JSON array; only `activityId` is read. An empty
-array ends the paging, a short page does not.
+array ends the paging. A short page does not, and an empty body or `null` is an
+error.
 
 **File.** A ZIP archive with the original upload. An archive without a `.fit`
 entry (a manual entry, a GPX or TCX upload) is recorded as skipped.
@@ -49,7 +50,8 @@ entry (a manual entry, a GPX or TCX upload) is recorded as skipped.
 - `garmin_activities.has_hr` and `has_route` mark a series as Garmin's. Other
   sources add no points to it, because two recordings interleaved by time give a
   zigzag route and a doubled heart rate.
-- When the Apple Health or Oura copy arrives after the Garmin run, it gets no row.
+- When the Apple Health or Oura copy arrives after the Garmin run, it gets no row,
+  also when that run was added to the workout of the other of the two.
 - A defective file is tried in three cycles, a server error in 48. Three server
   errors in a row end the cycle, so that an outage does not use up the attempts.
 - Garmin Connect is the source only once: later edits and deletions there are not

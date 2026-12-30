@@ -38,6 +38,7 @@ type fakeGarmin struct {
 	downloads map[int64]int
 	queries   []string
 	onFile    func(id int64) // called before a file is sent
+	pageTwo   string         // answer to every list page after the first; "" is an empty body
 }
 
 func (f *fakeGarmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +50,7 @@ func (f *fakeGarmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/activitylist-service/"):
 		f.queries = append(f.queries, r.URL.RawQuery)
 		if r.URL.Query().Get("start") != "0" {
-			_, _ = fmt.Fprint(w, "[]")
+			_, _ = fmt.Fprint(w, f.pageTwo)
 			return
 		}
 		var items []string
@@ -127,7 +128,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 
-	fake := &fakeGarmin{files: map[int64][]byte{}, broken: map[int64]int{}, downloads: map[int64]int{}}
+	fake := &fakeGarmin{files: map[int64][]byte{}, broken: map[int64]int{}, downloads: map[int64]int{}, pageTwo: "[]"}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -505,5 +506,54 @@ func TestConcurrentImports(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM (SELECT workout_id FROM workout_routes WHERE user_id = $1
 		GROUP BY workout_id HAVING bool_or(latitude = 1) AND bool_or(latitude <> 1)) x`); n != 0 {
 		t.Errorf("%d routes of two sources", n)
+	}
+}
+
+// TestMalformedPageDoesNotEndTheImport catches an empty or null answer taken for
+// the end of the list: the import would count as complete, and older runs lie
+// outside the days later cycles list.
+func TestMalformedPageDoesNotEndTheImport(t *testing.T) {
+	for _, body := range []string{"", "null"} {
+		t.Run(fmt.Sprintf("body %q", body), func(t *testing.T) {
+			e := newEnv(t)
+			e.addRun(1, testRun{start: testStart, elapsed: 30 * time.Minute})
+			e.garmin.pageTwo = body
+			e.sync()
+			if state, err := e.db.GetGarminSyncState(context.Background(), e.uid); err != nil || state != nil || e.lastLog() != "error" {
+				t.Fatalf("state %+v error %v, last run %q", state, err, e.lastLog())
+			}
+			e.garmin.pageTwo = "[]"
+			e.sync()
+			for _, q := range e.garmin.queries {
+				if strings.Contains(q, "startDate") {
+					t.Errorf("query %q lists only the last days", q)
+				}
+			}
+			if n := e.count(countWorkouts); n != 1 || e.lastLog() != "success" {
+				t.Errorf("%d workouts, last run %q", n, e.lastLog())
+			}
+		})
+	}
+}
+
+// TestThirdSourceJoinsMergedRun catches a run stored again by a third source
+// after Garmin was merged into the row of the first, which keeps its source.
+func TestThirdSourceJoinsMergedRun(t *testing.T) {
+	for _, order := range [][2]string{{"", "Oura"}, {"Oura", ""}} {
+		t.Run(fmt.Sprintf("%q then Garmin then %q", order[0], order[1]), func(t *testing.T) {
+			e := newEnv(t)
+			first := e.existing(order[0], testStart, 30*time.Minute, time.Minute)
+			e.addRun(1, testRun{start: testStart, elapsed: 30 * time.Minute})
+			e.sync()
+			id, garmin, inserted, err := e.db.StoreWorkout(context.Background(), models.WorkoutRow{
+				ID: uuid.New(), UserID: e.uid, Name: "Running", Source: order[1],
+				StartTime: testStart.Add(5 * time.Second), EndTime: testStart.Add(30 * time.Minute), DurationSec: 1795})
+			if err != nil || id != first || !garmin || inserted {
+				t.Errorf("id %s garmin %v inserted %v error %v, want the first row %s", id, garmin, inserted, err, first)
+			}
+			if n := e.count(countWorkouts); n != 1 {
+				t.Errorf("%d workouts, want 1", n)
+			}
+		})
 	}
 }

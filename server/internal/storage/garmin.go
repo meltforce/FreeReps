@@ -422,8 +422,8 @@ func (db *DB) AddWorkoutRoute(ctx context.Context, userID int, workoutID uuid.UU
 	return n, err
 }
 
-// garminTwin returns the run the Garmin sync stored for a workout another source
-// now delivers. It reports none for other sports, and none when a workout of
+// garminTwin returns the row that holds a Garmin run for a workout another source
+// now delivers, whether Garmin's own or one the run was merged into. It reports none for other sports, and none when a workout of
 // this id is stored already.
 func garminTwin(ctx context.Context, tx pgx.Tx, w models.WorkoutRow) (uuid.UUID, bool, error) {
 	if w.Name != runName {
@@ -432,11 +432,12 @@ func garminTwin(ctx context.Context, tx pgx.Tx, w models.WorkoutRow) (uuid.UUID,
 	var twin uuid.UUID
 	err := tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT w.id FROM workouts w
-		  WHERE w.user_id = $1 AND w.name = '%s' AND w.source = '%s'
+		  WHERE w.user_id = $1 AND w.name = '%s'
+		    AND EXISTS (SELECT 1 FROM garmin_activities g WHERE g.workout_id = w.id AND g.user_id = w.user_id)
 		    AND w.start_time < $3 AND w.end_time > $2 AND %s >= %g
 		    AND NOT EXISTS (SELECT 1 FROM workouts x WHERE x.id = $4)
 		  ORDER BY %s DESC, w.id LIMIT 1`,
-		runName, GarminSource, overlapSQL, garminMinOverlap, overlapSQL),
+		runName, overlapSQL, garminMinOverlap, overlapSQL),
 		w.UserID, w.StartTime, w.EndTime, w.ID).Scan(&twin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, false, nil
