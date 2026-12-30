@@ -45,6 +45,10 @@ const (
 	MonitorHevyStale     = 9208
 	MonitorOpenGymSync   = 9209
 	MonitorOpenGymStale  = 9210
+	// Garmin has no stale condition: a user who imports an old history and
+	// records with another device delivers no new run, permanently.
+	MonitorGarminSync = 9211
+	MonitorGarminKey  = 9212
 )
 
 // maxMsgLen keeps a message readable wherever it is displayed. The upstream error
@@ -63,6 +67,7 @@ var sourceConditions = []sourceCondition{
 	{source: "oura_sync", monitorID: MonitorOuraSync, service: ServiceNames[MonitorOuraSync]},
 	{source: "hevy_sync", monitorID: MonitorHevySync, service: ServiceNames[MonitorHevySync]},
 	{source: "opengym_sync", monitorID: MonitorOpenGymSync, service: ServiceNames[MonitorOpenGymSync]},
+	{source: "garmin_sync", monitorID: MonitorGarminSync, service: ServiceNames[MonitorGarminSync]},
 }
 
 // staleCondition is one polled data source whose runs can succeed while its
@@ -124,6 +129,7 @@ type Store interface {
 	LastStoredMetricRunAt(ctx context.Context, source string) (time.Time, bool, error)
 	LastWorkoutDeliveryAt(ctx context.Context, source string) (time.Time, bool, error)
 	RunHistoryByUser(ctx context.Context, source string) (map[int]storage.RunHistory, error)
+	GarminKeyExpiries(ctx context.Context) (map[int]time.Time, error)
 	GetAlertState(ctx context.Context, monitorID int) (storage.AlertState, error)
 	SetAlertState(ctx context.Context, monitorID int, firing bool, since time.Time, msg string) error
 }
@@ -142,6 +148,8 @@ var ServiceNames = map[int]string{
 	MonitorHevyStale:     "freereps - hevy data",
 	MonitorOpenGymSync:   "freereps - opengym sync",
 	MonitorOpenGymStale:  "freereps - opengym data",
+	MonitorGarminSync:    "freereps - garmin sync",
+	MonitorGarminKey:     "freereps - garmin api key",
 }
 
 // conditionTitle is the title a condition is sent under in the `ntfy` format,
@@ -226,6 +234,9 @@ func (w *Watcher) Check(ctx context.Context) time.Duration {
 		if err := w.checkSourceStale(ctx, st, c); err != nil {
 			w.log.Warn("alert rule failed", "source", c.source, "condition", "stale", "error", err)
 		}
+	}
+	if err := w.checkGarminKey(ctx, st); err != nil {
+		w.log.Warn("alert rule failed", "condition", "garmin key", "error", err)
 	}
 	if err := w.checkAppleIngest(ctx, st); err != nil {
 		w.log.Warn("alert rule failed", "sources", appleIngestSources, "channel", "metrics", "error", err)
@@ -345,6 +356,32 @@ func (w *Watcher) checkSourceStale(ctx context.Context, st storage.AlertSettings
 			c.silence, strings.Join(reasons, "; ")), maxMsgLen)
 	}
 	return w.report(ctx, st, c.monitorID, ServiceNames[c.monitorID], firing, msg)
+}
+
+// garminKeyNotice is how long before its expiry a Garmin key is reported. Garmin
+// issues keys for 30 days to one year and has no renewal: the user creates a new
+// key and enters it.
+const garminKeyNotice = 14 * 24 * time.Hour
+
+// checkGarminKey fires while any user's Garmin key expires within
+// garminKeyNotice or has expired, and resolves once a later date is stored.
+func (w *Watcher) checkGarminKey(ctx context.Context, st storage.AlertSettings) error {
+	expiries, err := w.store.GarminKeyExpiries(ctx)
+	if err != nil {
+		return err
+	}
+	var reasons []string
+	for _, uid := range sortedKeys(expiries) {
+		if time.Until(expiries[uid]) <= garminKeyNotice {
+			reasons = append(reasons, fmt.Sprintf("user %d: %s", uid, expiries[uid].Format("2006-01-02")))
+		}
+	}
+	msg := "no key expires soon"
+	if len(reasons) > 0 {
+		msg = truncate("create a new key in Garmin Connect and enter it in Settings, expiry — "+
+			strings.Join(reasons, "; "), maxMsgLen)
+	}
+	return w.report(ctx, st, MonitorGarminKey, ServiceNames[MonitorGarminKey], len(reasons) > 0, msg)
 }
 
 // checkAppleIngest fires when the Health Auto Export path has stored no new

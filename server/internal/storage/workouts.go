@@ -12,6 +12,7 @@ import (
 	"github.com/claude/freereps/internal/models"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // alphaWorkoutNamespace is the UUID namespace for deterministic synthetic Alpha workout IDs.
@@ -54,7 +55,17 @@ func syntheticWorkoutEnd(s SetSessionInfo) time.Time {
 
 // InsertWorkout inserts a workout row. Returns true if inserted, false if duplicate.
 func (db *DB) InsertWorkout(ctx context.Context, row models.WorkoutRow) (bool, error) {
-	tag, err := db.Pool.Exec(ctx,
+	return insertWorkout(ctx, db.Pool, row)
+}
+
+// execer is the part of a pool and of a transaction the workout inserts need,
+// so the Garmin sync can store a run and its series in one transaction.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func insertWorkout(ctx context.Context, q execer, row models.WorkoutRow) (bool, error) {
+	tag, err := q.Exec(ctx,
 		`INSERT INTO workouts (id, user_id, name, source, start_time, end_time, duration_sec, location, is_indoor,
 		 active_energy_burned, active_energy_units, total_energy, total_energy_units,
 		 distance, distance_units, avg_heart_rate, max_heart_rate, min_heart_rate,
@@ -83,10 +94,14 @@ const insertWorkoutHRBatchSize = 8000
 
 // InsertWorkoutHeartRate batch-inserts workout HR data points. Returns count inserted.
 func (db *DB) InsertWorkoutHeartRate(ctx context.Context, rows []models.WorkoutHRRow) (int64, error) {
+	return insertWorkoutHeartRate(ctx, db.Pool, rows)
+}
+
+func insertWorkoutHeartRate(ctx context.Context, q execer, rows []models.WorkoutHRRow) (int64, error) {
 	var total int64
 	for start := 0; start < len(rows); start += insertWorkoutHRBatchSize {
 		end := min(start+insertWorkoutHRBatchSize, len(rows))
-		n, err := db.insertWorkoutHRBatch(ctx, rows[start:end])
+		n, err := insertWorkoutHRBatch(ctx, q, rows[start:end])
 		if err != nil {
 			return total, err
 		}
@@ -95,7 +110,7 @@ func (db *DB) InsertWorkoutHeartRate(ctx context.Context, rows []models.WorkoutH
 	return total, nil
 }
 
-func (db *DB) insertWorkoutHRBatch(ctx context.Context, rows []models.WorkoutHRRow) (int64, error) {
+func insertWorkoutHRBatch(ctx context.Context, q execer, rows []models.WorkoutHRRow) (int64, error) {
 	if len(rows) == 0 {
 		return 0, nil
 	}
@@ -115,7 +130,7 @@ func (db *DB) insertWorkoutHRBatch(ctx context.Context, rows []models.WorkoutHRR
 
 	query += strings.Join(valueStrings, ",") + " ON CONFLICT DO NOTHING"
 
-	tag, err := db.Pool.Exec(ctx, query, args...)
+	tag, err := q.Exec(ctx, query, args...)
 	if err != nil {
 		return 0, fmt.Errorf("inserting workout heart rate: %w", err)
 	}
@@ -192,6 +207,12 @@ func (db *DB) FillSourceWorkoutsHeartRate(ctx context.Context, userID int, sourc
 // whose interval carries no sample of that source leaves both tables unchanged.
 // Returns the number of minute rows inserted.
 func (db *DB) FillWorkoutHeartRateFromMetrics(ctx context.Context, userID int, workoutID uuid.UUID, source string, start, end time.Time) (int64, error) {
+	// A series the Garmin sync stored is complete; minutes derived from another
+	// source would be mixed into it.
+	if hr, _, err := db.GarminSeries(ctx, userID, workoutID); err != nil || hr {
+		return 0, err
+	}
+
 	tx, err := db.Pool.Begin(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("beginning transaction: %w", err)
@@ -262,6 +283,10 @@ func (db *DB) FillMissingWorkoutHeartRateSummary(ctx context.Context, userID int
 
 // InsertWorkoutRoutes batch-inserts workout route points. Returns count inserted.
 func (db *DB) InsertWorkoutRoutes(ctx context.Context, rows []models.WorkoutRouteRow) (int64, error) {
+	return insertWorkoutRoutes(ctx, db.Pool, rows)
+}
+
+func insertWorkoutRoutes(ctx context.Context, q execer, rows []models.WorkoutRouteRow) (int64, error) {
 	if len(rows) == 0 {
 		return 0, nil
 	}
@@ -293,7 +318,7 @@ func (db *DB) InsertWorkoutRoutes(ctx context.Context, rows []models.WorkoutRout
 
 		query += strings.Join(valueStrings, ",") + " ON CONFLICT DO NOTHING"
 
-		tag, err := db.Pool.Exec(ctx, query, args...)
+		tag, err := q.Exec(ctx, query, args...)
 		if err != nil {
 			return total, fmt.Errorf("inserting workout routes: %w", err)
 		}

@@ -28,6 +28,7 @@ type Config struct {
 	Oura           OuraConfig      `yaml:"oura"`
 	Hevy           HevyConfig      `yaml:"hevy"`
 	OpenGym        OpenGymConfig   `yaml:"opengym"`
+	Garmin         GarminConfig    `yaml:"garmin"`
 	Withings       WithingsConfig  `yaml:"withings"`
 	Alerts         AlertsConfig    `yaml:"alerts"`
 	SourcePriority []string        `yaml:"source_priority"`
@@ -149,6 +150,15 @@ type OpenGymConfig struct {
 	RawSyncInterval string `yaml:"sync_interval"`
 }
 
+// GarminConfig holds server-wide Garmin sync settings. The per-user Personal API
+// key is stored in the database, not here.
+type GarminConfig struct {
+	SyncInterval time.Duration `yaml:"-"`
+
+	// RawSyncInterval is the YAML representation; parsed into SyncInterval by Load.
+	RawSyncInterval string `yaml:"sync_interval"`
+}
+
 // WithingsConfig holds server-wide Withings sync settings. Per-user credentials
 // (client_id, client_secret) are stored in the database, not here.
 type WithingsConfig struct {
@@ -231,6 +241,9 @@ func Load(path string) (*Config, error) {
 		},
 		OpenGym: OpenGymConfig{
 			RawSyncInterval: "30m",
+		},
+		Garmin: GarminConfig{
+			RawSyncInterval: "1h",
 		},
 		Withings: WithingsConfig{
 			RawSyncInterval: "30m",
@@ -324,6 +337,14 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("parsing opengym.sync_interval: %w", err)
 		}
 		cfg.OpenGym.SyncInterval = d
+	}
+
+	if cfg.Garmin.RawSyncInterval != "" {
+		d, err := time.ParseDuration(cfg.Garmin.RawSyncInterval)
+		if err != nil {
+			return nil, fmt.Errorf("parsing garmin.sync_interval: %w", err)
+		}
+		cfg.Garmin.SyncInterval = d
 	}
 
 	// Parse Withings sync interval.

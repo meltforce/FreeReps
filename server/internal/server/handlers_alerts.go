@@ -81,6 +81,8 @@ func (s *Server) handleAlertSettings(w http.ResponseWriter, r *http.Request) {
 		alerts.MonitorHevyStale,
 		alerts.MonitorOpenGymSync,
 		alerts.MonitorOpenGymStale,
+		alerts.MonitorGarminSync,
+		alerts.MonitorGarminKey,
 	}
 	conditions := make([]condition, 0, len(ids))
 	for _, id := range ids {

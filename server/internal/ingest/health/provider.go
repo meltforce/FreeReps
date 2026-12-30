@@ -599,6 +599,21 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 			}
 		}
 
+		// A run the Garmin sync already stored stays the one row; this delivery
+		// only fills a series Garmin did not have (storage/garmin.go).
+		if !twinned {
+			twin, found, err := p.db.GarminTwin(ctx, userID, workoutID, row.Name, row.StartTime, row.EndTime)
+			if err != nil {
+				return err
+			}
+			if found {
+				workoutID, twinned = twin, true
+				if !carrier {
+					result.SourceCopiesDropped++
+				}
+			}
+		}
+
 		if !twinned {
 			inserted, err := p.db.InsertWorkout(ctx, row)
 			if err != nil {
@@ -609,8 +624,16 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 			}
 		}
 
+		var garminHR, garminRoute bool
+		if len(w.HeartRateData) > 0 || len(w.Route) > 0 {
+			garminHR, garminRoute, err = p.db.GarminSeries(ctx, userID, workoutID)
+			if err != nil {
+				return err
+			}
+		}
+
 		// Insert HR time-series (ON CONFLICT DO NOTHING — safe for backfill)
-		if len(w.HeartRateData) > 0 {
+		if len(w.HeartRateData) > 0 && !garminHR {
 			hrRows := make([]models.WorkoutHRRow, len(w.HeartRateData))
 			for i, hr := range w.HeartRateData {
 				hrRows[i] = models.WorkoutHRRow{
@@ -637,7 +660,7 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 		}
 
 		// Insert route data
-		if len(w.Route) > 0 {
+		if len(w.Route) > 0 && !garminRoute {
 			routeRows := make([]models.WorkoutRouteRow, len(w.Route))
 			for i, rp := range w.Route {
 				routeRows[i] = models.WorkoutRouteRow{

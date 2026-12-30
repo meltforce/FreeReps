@@ -321,6 +321,13 @@ CREATE TABLE hevy_sync_state (
 `last_event_at` is the `since` parameter of the next event fetch, minus a one
 hour overlap.
 
+### `garmin_credentials`, `garmin_sync_state`, `garmin_activities` (Regular)
+
+Defined and commented in `migrations/000052_garmin.up.sql`. `garmin_activities`
+has one row per activity the sync has handled, with the original FIT file in
+`fit` and the workout that holds the run in `workout_id`. That workout belongs
+to another source when `status` is `merged`.
+
 ### `withings_tokens` (Regular)
 
 ```sql
