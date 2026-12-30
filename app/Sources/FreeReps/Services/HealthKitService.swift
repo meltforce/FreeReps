@@ -22,13 +22,6 @@ final class HealthKitService {
     /// and still ends a blocked query.
     static let queryTimeLimit: TimeInterval = 600
 
-    struct QueryTimeout: LocalizedError {
-        let label: String
-        var errorDescription: String? {
-            "HealthKit did not answer for \(label) within \(Int(HealthKitService.queryTimeLimit / 60)) min. The next sync continues from here."
-        }
-    }
-
     /// A query that has not returned yet, as shown while the sync waits on it.
     struct PendingQuery {
         let label: String
@@ -121,7 +114,7 @@ final class HealthKitService {
                 timer.schedule(deadline: .now() + Self.queryTimeLimit)
                 timer.setEventHandler { [store] in
                     store.stop(query)
-                    once.resume(with: .failure(QueryTimeout(label: label)))
+                    once.resume(with: .failure(QueryTimeout(label: label, limit: Self.queryTimeLimit)))
                 }
                 timer.resume()
                 store.execute(query)
