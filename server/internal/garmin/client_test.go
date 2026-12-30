@@ -133,6 +133,29 @@ func TestRejectedKeyDoesNotLeak(t *testing.T) {
 	}
 }
 
+// TestErrorsDoNotQuoteTheResponse catches a key or token that Garmin echoes in an
+// error body and that reaches a log with the error.
+func TestErrorsDoNotQuoteTheResponse(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusForbidden, http.StatusInternalServerError} {
+		mux, c := testServer(t)
+		echo := func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			_, _ = fmt.Fprintf(w, "bad request: %s", r.Header.Get("Authorization"))
+		}
+		mux.HandleFunc("POST "+tokenPath, echo)
+		if err := c.VerifyKey(context.Background(), "secret-key"); err == nil || strings.Contains(err.Error(), "secret-key") {
+			t.Errorf("token endpoint, status %d: error %v", status, err)
+		}
+
+		mux, c = testServer(t)
+		tokenHandler(t, mux, time.Hour)
+		mux.HandleFunc("GET /x", echo)
+		if _, err := c.get(context.Background(), "/x", "good", nil, "*/*"); err == nil || strings.Contains(err.Error(), "Bearer") {
+			t.Errorf("data endpoint, status %d: error %v", status, err)
+		}
+	}
+}
+
 // TestRateLimitIsWaitedOut catches a 429 treated as a defect of the activity, and
 // retries without an end.
 func TestRateLimitIsWaitedOut(t *testing.T) {

@@ -44,6 +44,8 @@ entry (a manual entry, a GPX or TCX upload) is recorded as skipped.
   least 80 % of the longer one. The stored workout then keeps its values, and
   gains missing summary values and a missing route. Its heart rate is replaced
   only when it has fewer than one sample per 90 seconds.
+- Every source takes a per-user lock while it looks for the run and stores it, so
+  that simultaneous imports do not both store it.
 - `garmin_activities.has_hr` and `has_route` mark a series as Garmin's. Other
   sources add no points to it, because two recordings interleaved by time give a
   zigzag route and a doubled heart rate.

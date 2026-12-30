@@ -602,38 +602,21 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 		// A run the Garmin sync already stored stays the one row; this delivery
 		// only fills a series Garmin did not have (storage/garmin.go).
 		if !twinned {
-			twin, found, err := p.db.GarminTwin(ctx, userID, workoutID, row.Name, row.StartTime, row.EndTime)
-			if err != nil {
-				return err
-			}
-			if found {
-				workoutID, twinned = twin, true
-				if !carrier {
-					result.SourceCopiesDropped++
-				}
-			}
-		}
-
-		if !twinned {
-			inserted, err := p.db.InsertWorkout(ctx, row)
+			id, garmin, inserted, err := p.db.StoreWorkout(ctx, row)
 			if err != nil {
 				return fmt.Errorf("inserting workout %s: %w", w.ID, err)
+			}
+			workoutID = id
+			if garmin && !carrier {
+				result.SourceCopiesDropped++
 			}
 			if inserted {
 				result.WorkoutsInserted++
 			}
 		}
 
-		var garminHR, garminRoute bool
-		if len(w.HeartRateData) > 0 || len(w.Route) > 0 {
-			garminHR, garminRoute, err = p.db.GarminSeries(ctx, userID, workoutID)
-			if err != nil {
-				return err
-			}
-		}
-
 		// Insert HR time-series (ON CONFLICT DO NOTHING — safe for backfill)
-		if len(w.HeartRateData) > 0 && !garminHR {
+		if len(w.HeartRateData) > 0 {
 			hrRows := make([]models.WorkoutHRRow, len(w.HeartRateData))
 			for i, hr := range w.HeartRateData {
 				hrRows[i] = models.WorkoutHRRow{
@@ -647,7 +630,7 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 					SourceBundle: hr.SourceBundle,
 				}
 			}
-			n, err := p.db.InsertWorkoutHeartRate(ctx, hrRows)
+			n, err := p.db.AddWorkoutHeartRate(ctx, userID, workoutID, hrRows)
 			if err != nil {
 				return fmt.Errorf("inserting workout HR: %w", err)
 			}
@@ -660,7 +643,7 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 		}
 
 		// Insert route data
-		if len(w.Route) > 0 && !garminRoute {
+		if len(w.Route) > 0 {
 			routeRows := make([]models.WorkoutRouteRow, len(w.Route))
 			for i, rp := range w.Route {
 				routeRows[i] = models.WorkoutRouteRow{
@@ -676,7 +659,7 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 					VerticalAccuracy:   &rp.VerticalAccuracy,
 				}
 			}
-			n, err := p.db.InsertWorkoutRoutes(ctx, routeRows)
+			n, err := p.db.AddWorkoutRoute(ctx, userID, workoutID, routeRows)
 			if err != nil {
 				return fmt.Errorf("inserting workout routes: %w", err)
 			}

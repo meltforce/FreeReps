@@ -42,6 +42,9 @@ type GarminCredentials struct {
 	UserID       int
 	APIKey       string
 	KeyExpiresOn time.Time
+	// Generation changes with every save, also when the user disconnects and
+	// enters the same key again.
+	Generation time.Time
 }
 
 // GarminSyncState says when the last cycle ended and whether the whole activity
@@ -71,8 +74,8 @@ func (db *DB) UpsertGarminCredentials(ctx context.Context, userID int, apiKey st
 func (db *DB) GetGarminCredentials(ctx context.Context, userID int) (*GarminCredentials, error) {
 	var c GarminCredentials
 	err := db.Pool.QueryRow(ctx,
-		`SELECT user_id, api_key, key_expires_on FROM garmin_credentials WHERE user_id = $1`, userID).
-		Scan(&c.UserID, &c.APIKey, &c.KeyExpiresOn)
+		`SELECT user_id, api_key, key_expires_on, updated_at FROM garmin_credentials WHERE user_id = $1`, userID).
+		Scan(&c.UserID, &c.APIKey, &c.KeyExpiresOn, &c.Generation)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -86,11 +89,13 @@ func (db *DB) GetGarminCredentials(ctx context.Context, userID int) (*GarminCred
 // stay, so connecting again does not download the history a second time.
 func (db *DB) DeleteGarminCredentials(ctx context.Context, userID int) error {
 	return pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM garmin_sync_state WHERE user_id = $1`, userID); err != nil {
-			return fmt.Errorf("deleting garmin sync state: %w", err)
-		}
+		// The credentials go first: their row lock makes a CompleteGarminSync
+		// under way finish before the state is deleted, or find no key.
 		if _, err := tx.Exec(ctx, `DELETE FROM garmin_credentials WHERE user_id = $1`, userID); err != nil {
 			return fmt.Errorf("deleting garmin credentials: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM garmin_sync_state WHERE user_id = $1`, userID); err != nil {
+			return fmt.Errorf("deleting garmin sync state: %w", err)
 		}
 		return nil
 	})
@@ -133,19 +138,21 @@ func (db *DB) GetGarminSyncState(ctx context.Context, userID int) (*GarminSyncSt
 }
 
 // CompleteGarminSync records a cycle that worked through its whole list. It
-// writes nothing once the user has disconnected during the cycle.
-func (db *DB) CompleteGarminSync(ctx context.Context, userID int, at time.Time) error {
-	_, err := db.Pool.Exec(ctx,
+// writes nothing and returns false when the credentials the cycle ran with have
+// been removed or replaced: the next connection has to list the whole history.
+func (db *DB) CompleteGarminSync(ctx context.Context, creds *GarminCredentials, at time.Time) (bool, error) {
+	tag, err := db.Pool.Exec(ctx,
 		`INSERT INTO garmin_sync_state (user_id, backfill_done_at, last_sync_at)
-		 SELECT user_id, $2, $2 FROM garmin_credentials WHERE user_id = $1
+		 SELECT user_id, $2, $2 FROM garmin_credentials WHERE user_id = $1 AND updated_at = $3
+		 FOR SHARE
 		 ON CONFLICT (user_id) DO UPDATE SET
 		   backfill_done_at = COALESCE(garmin_sync_state.backfill_done_at, EXCLUDED.backfill_done_at),
 		   last_sync_at = EXCLUDED.last_sync_at`,
-		userID, at)
+		creds.UserID, at, creds.Generation)
 	if err != nil {
-		return fmt.Errorf("saving garmin sync state: %w", err)
+		return false, fmt.Errorf("saving garmin sync state: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() > 0, nil
 }
 
 // GarminActivityStates returns the state of every activity the sync has handled.
@@ -229,6 +236,9 @@ func (db *DB) StoreGarminRun(ctx context.Context, userID int, run GarminRun) (st
 	status := GarminImported
 
 	err := pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
+		if err := lockWorkouts(ctx, tx, userID); err != nil {
+			return err
+		}
 		target := w.ID
 		hr, route := len(run.HeartRate) > 0, len(run.Route) > 0
 
@@ -342,22 +352,92 @@ func mergeGarminRun(ctx context.Context, tx pgx.Tx, userID int, id uuid.UUID, st
 	return hr, route, nil
 }
 
-// GarminTwin returns the run the Garmin sync stored for a workout another source
+// workoutLockClass is the first key of the advisory lock; the second is the user.
+const workoutLockClass = 9211
+
+// lockWorkouts serializes, per user and until the transaction ends, the writers
+// that look for a run of another source before they store their own. Without it
+// two sources find nothing at the same moment and both store the run, or both
+// add points to one series.
+func lockWorkouts(ctx context.Context, tx pgx.Tx, userID int) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int, $2::int)`, workoutLockClass, userID); err != nil {
+		return fmt.Errorf("locking the workouts of user %d: %w", userID, err)
+	}
+	return nil
+}
+
+// StoreWorkout inserts a workout of a source other than Garmin, unless the
+// Garmin sync already stored it as a run. It returns the id of the row that
+// holds the workout, whether that is Garmin's, and whether a row was inserted.
+func (db *DB) StoreWorkout(ctx context.Context, row models.WorkoutRow) (id uuid.UUID, garmin, inserted bool, err error) {
+	id = row.ID
+	err = pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
+		if err := lockWorkouts(ctx, tx, row.UserID); err != nil {
+			return err
+		}
+		twin, found, err := garminTwin(ctx, tx, row)
+		if err != nil {
+			return err
+		}
+		if found {
+			id, garmin = twin, true
+			return nil
+		}
+		inserted, err = insertWorkout(ctx, tx, row)
+		return err
+	})
+	return id, garmin, inserted, err
+}
+
+// AddWorkoutHeartRate inserts points of a source other than Garmin into the
+// series of one workout, and none when the series is Garmin's.
+func (db *DB) AddWorkoutHeartRate(ctx context.Context, userID int, workoutID uuid.UUID, rows []models.WorkoutHRRow) (n int64, err error) {
+	err = pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
+		if err := lockWorkouts(ctx, tx, userID); err != nil {
+			return err
+		}
+		garmin, _, err := garminSeries(ctx, tx, userID, workoutID)
+		if err != nil || garmin {
+			return err
+		}
+		n, err = insertWorkoutHeartRate(ctx, tx, rows)
+		return err
+	})
+	return n, err
+}
+
+// AddWorkoutRoute is AddWorkoutHeartRate for the route.
+func (db *DB) AddWorkoutRoute(ctx context.Context, userID int, workoutID uuid.UUID, rows []models.WorkoutRouteRow) (n int64, err error) {
+	err = pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
+		if err := lockWorkouts(ctx, tx, userID); err != nil {
+			return err
+		}
+		_, garmin, err := garminSeries(ctx, tx, userID, workoutID)
+		if err != nil || garmin {
+			return err
+		}
+		n, err = insertWorkoutRoutes(ctx, tx, rows)
+		return err
+	})
+	return n, err
+}
+
+// garminTwin returns the run the Garmin sync stored for a workout another source
 // now delivers. It reports none for other sports, and none when a workout of
 // this id is stored already.
-func (db *DB) GarminTwin(ctx context.Context, userID int, id uuid.UUID, name string, start, end time.Time) (uuid.UUID, bool, error) {
-	if name != runName {
+func garminTwin(ctx context.Context, tx pgx.Tx, w models.WorkoutRow) (uuid.UUID, bool, error) {
+	if w.Name != runName {
 		return uuid.Nil, false, nil
 	}
 	var twin uuid.UUID
-	err := db.Pool.QueryRow(ctx, fmt.Sprintf(
+	err := tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT w.id FROM workouts w
 		  WHERE w.user_id = $1 AND w.name = '%s' AND w.source = '%s'
 		    AND w.start_time < $3 AND w.end_time > $2 AND %s >= %g
 		    AND NOT EXISTS (SELECT 1 FROM workouts x WHERE x.id = $4)
 		  ORDER BY %s DESC, w.id LIMIT 1`,
 		runName, GarminSource, overlapSQL, garminMinOverlap, overlapSQL),
-		userID, start, end, id).Scan(&twin)
+		w.UserID, w.StartTime, w.EndTime, w.ID).Scan(&twin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, false, nil
 	}
@@ -367,10 +447,10 @@ func (db *DB) GarminTwin(ctx context.Context, userID int, id uuid.UUID, name str
 	return twin, true, nil
 }
 
-// GarminSeries reports whether the heart rate series and the route of a workout
+// garminSeries reports whether the heart rate series and the route of a workout
 // are Garmin's. Points of another recording would interleave with them.
-func (db *DB) GarminSeries(ctx context.Context, userID int, workoutID uuid.UUID) (hr, route bool, err error) {
-	err = db.Pool.QueryRow(ctx,
+func garminSeries(ctx context.Context, tx pgx.Tx, userID int, workoutID uuid.UUID) (hr, route bool, err error) {
+	err = tx.QueryRow(ctx,
 		`SELECT COALESCE(bool_or(has_hr), FALSE), COALESCE(bool_or(has_route), FALSE)
 		   FROM garmin_activities WHERE workout_id = $1 AND user_id = $2`,
 		workoutID, userID).Scan(&hr, &route)

@@ -207,17 +207,20 @@ func (db *DB) FillSourceWorkoutsHeartRate(ctx context.Context, userID int, sourc
 // whose interval carries no sample of that source leaves both tables unchanged.
 // Returns the number of minute rows inserted.
 func (db *DB) FillWorkoutHeartRateFromMetrics(ctx context.Context, userID int, workoutID uuid.UUID, source string, start, end time.Time) (int64, error) {
-	// A series the Garmin sync stored is complete; minutes derived from another
-	// source would be mixed into it.
-	if hr, _, err := db.GarminSeries(ctx, userID, workoutID); err != nil || hr {
-		return 0, err
-	}
-
 	tx, err := db.Pool.Begin(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("beginning transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// A series the Garmin sync stored is complete; minutes derived from another
+	// source would be mixed into it.
+	if err := lockWorkouts(ctx, tx, userID); err != nil {
+		return 0, err
+	}
+	if garmin, _, err := garminSeries(ctx, tx, userID, workoutID); err != nil || garmin {
+		return 0, err
+	}
 
 	// COALESCE covers both metric shapes: Oura stores one value per sample in
 	// qty, the Health Auto Export path stores min/avg/max per row.

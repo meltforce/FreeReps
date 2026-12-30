@@ -46,15 +46,16 @@ const (
 	pageSize = 20
 )
 
-// APIError is a non-200 response from the Personal API.
+// APIError is a response from the Personal API outside 2xx. It leaves the body
+// out: errors reach the server log and the import log, and a body may echo the
+// key or the token of the request.
 type APIError struct {
 	Path       string
 	StatusCode int
-	Body       string
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("garmin API %s returned %d: %s", e.Path, e.StatusCode, e.Body)
+	return fmt.Sprintf("garmin API %s returned %d", e.Path, e.StatusCode)
 }
 
 var (
@@ -312,9 +313,8 @@ func (c *Client) send(ctx context.Context, method, path string, params url.Value
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
 		return nil, parseRetryAfter(resp.Header.Get("Retry-After")),
-			&APIError{Path: path, StatusCode: resp.StatusCode, Body: strings.ToValidUTF8(string(msg), "")}
+			&APIError{Path: path, StatusCode: resp.StatusCode}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize+1))
 	if err != nil {

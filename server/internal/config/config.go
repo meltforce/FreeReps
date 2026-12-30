@@ -346,6 +346,10 @@ func Load(path string) (*Config, error) {
 		}
 		cfg.Garmin.SyncInterval = d
 	}
+	// The ticker of the sync panics on these, also without a stored key.
+	if cfg.Garmin.SyncInterval <= 0 {
+		return nil, fmt.Errorf("garmin.sync_interval must be positive, got %q", cfg.Garmin.RawSyncInterval)
+	}
 
 	// Parse Withings sync interval.
 	if cfg.Withings.RawSyncInterval != "" {

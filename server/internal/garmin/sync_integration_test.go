@@ -37,6 +37,7 @@ type fakeGarmin struct {
 	broken    map[int64]int    // activity id to status code
 	downloads map[int64]int
 	queries   []string
+	onFile    func(id int64) // called before a file is sent
 }
 
 func (f *fakeGarmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +63,9 @@ func (f *fakeGarmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var id int64
 		_, _ = fmt.Sscanf(filepath.Base(r.URL.Path), "%d", &id)
 		f.downloads[id]++
+		if f.onFile != nil {
+			f.onFile(id)
+		}
 		if code := f.broken[id]; code != 0 {
 			w.WriteHeader(code)
 			return
@@ -396,5 +400,110 @@ func TestDisconnectKeepsRuns(t *testing.T) {
 	e.sync()
 	if e.count(countWorkouts) != 1 || e.garmin.downloads[1] != 1 {
 		t.Errorf("%d workouts, %d downloads, want 1 and 1", e.count(countWorkouts), e.garmin.downloads[1])
+	}
+}
+
+// TestDisconnectDuringLastDownload catches a cycle that records the import as
+// complete after its key was removed: the next connection would list only the
+// last days, and the rest of the history would never arrive.
+func TestDisconnectDuringLastDownload(t *testing.T) {
+	ctx := context.Background()
+	for _, reconnect := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reconnect during the cycle %v", reconnect), func(t *testing.T) {
+			e := newEnv(t)
+			e.addRun(1, testRun{start: testStart, elapsed: 30 * time.Minute})
+			connect := func() {
+				if err := e.db.UpsertGarminCredentials(ctx, e.uid, "good", time.Now().AddDate(0, 3, 0)); err != nil {
+					t.Error(err)
+				}
+			}
+			e.garmin.onFile = func(int64) {
+				if err := e.db.DeleteGarminCredentials(ctx, e.uid); err != nil {
+					t.Error(err)
+				}
+				if reconnect {
+					connect()
+				}
+			}
+			e.sync()
+			if !reconnect {
+				if state, err := e.db.GetGarminSyncState(ctx, e.uid); err != nil || state != nil {
+					t.Fatalf("state %+v error %v after disconnecting", state, err)
+				}
+				connect()
+				e.sync()
+			}
+			listings := 0
+			for _, q := range e.garmin.queries {
+				if strings.Contains(q, "startDate") {
+					t.Errorf("query %q lists only the last days", q)
+				}
+				if strings.Contains(q, "start=0") {
+					listings++
+				}
+			}
+			if listings != 2 {
+				t.Errorf("%d listings, want one per connection", listings)
+			}
+		})
+	}
+}
+
+// TestConcurrentImports catches a run stored twice because Apple Health or Oura
+// and Garmin looked for it at the same moment, and points of two sources in one
+// series.
+func TestConcurrentImports(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	const rounds = 40
+	for i := range rounds {
+		start := testStart.AddDate(0, 0, i)
+		run, err := ParseRun(buildFIT(t, testRun{start: start, elapsed: 30 * time.Minute}), e.uid, int64(i+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		source := []string{"", "Oura"}[i%2]
+		id := uuid.New()
+		bpm := 100.0
+		at := start.Add(1500 * time.Millisecond) // between Garmin's points
+
+		var wg sync.WaitGroup
+		begin := make(chan struct{})
+		wg.Go(func() {
+			<-begin
+			if _, err := e.db.StoreGarminRun(ctx, e.uid, run); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			<-begin
+			target, _, _, err := e.db.StoreWorkout(ctx, models.WorkoutRow{ID: id, UserID: e.uid, Name: "Running", Source: source,
+				StartTime: start, EndTime: start.Add(30 * time.Minute), DurationSec: 1800})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if _, err := e.db.AddWorkoutHeartRate(ctx, e.uid, target, []models.WorkoutHRRow{
+				{Time: at, WorkoutID: target, UserID: e.uid, AvgBPM: &bpm, Source: "other"}}); err != nil {
+				t.Error(err)
+			}
+			if _, err := e.db.AddWorkoutRoute(ctx, e.uid, target, []models.WorkoutRouteRow{
+				{Time: at, WorkoutID: target, UserID: e.uid, Latitude: 1, Longitude: 1}}); err != nil {
+				t.Error(err)
+			}
+		})
+		close(begin)
+		wg.Wait()
+	}
+	if n := e.count(countWorkouts); n != rounds {
+		t.Errorf("%d workouts, want %d", n, rounds)
+	}
+	if n := e.count(`SELECT count(*) FROM (SELECT workout_id FROM workout_heart_rate WHERE user_id = $1
+		GROUP BY workout_id HAVING count(DISTINCT source) > 1) x`); n != 0 {
+		t.Errorf("%d heart rate series of two sources", n)
+	}
+	if n := e.count(`SELECT count(*) FROM (SELECT workout_id FROM workout_routes WHERE user_id = $1
+		GROUP BY workout_id HAVING bool_or(latitude = 1) AND bool_or(latitude <> 1)) x`); n != 0 {
+		t.Errorf("%d routes of two sources", n)
 	}
 }

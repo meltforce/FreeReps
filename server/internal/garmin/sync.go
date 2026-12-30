@@ -28,6 +28,9 @@ const (
 	abortAfter = 3
 )
 
+// errSuperseded ends a cycle whose credentials were removed or replaced.
+var errSuperseded = errors.New("the garmin credentials changed during the sync")
+
 // syncStats accumulates counts across one cycle for the import log.
 type syncStats struct {
 	listed   int
@@ -110,9 +113,17 @@ func (s *Syncer) SyncUser(ctx context.Context, userID int) {
 		s.mu.Unlock()
 	}()
 
+	// A key saved during a cycle starts no second one, so the cycle that notices
+	// it runs again with the new key.
+	for s.cycle(ctx, userID) {
+	}
+}
+
+// cycle runs one sync and reports whether the credentials changed under it.
+func (s *Syncer) cycle(ctx context.Context, userID int) (superseded bool) {
 	creds, err := s.db.GetGarminCredentials(ctx, userID)
 	if err == nil && creds == nil {
-		return
+		return false
 	}
 	start := time.Now()
 	stats := &syncStats{}
@@ -120,7 +131,10 @@ func (s *Syncer) SyncUser(ctx context.Context, userID int) {
 		err = s.sync(ctx, creds, stats)
 	}
 	if ctx.Err() != nil {
-		return // shutting down; the next start resumes
+		return false // shutting down; the next start resumes
+	}
+	if errors.Is(err, errSuperseded) {
+		superseded, err = true, nil
 	}
 	// A rate limit that ends a cycle which stored runs is the normal course of a
 	// long backfill and not a failure to alert on.
@@ -128,6 +142,7 @@ func (s *Syncer) SyncUser(ctx context.Context, userID int) {
 		stats.paused, err = true, nil
 	}
 	s.logImport(ctx, userID, start, stats, err)
+	return superseded
 }
 
 func (s *Syncer) sync(ctx context.Context, creds *storage.GarminCredentials, stats *syncStats) error {
@@ -173,8 +188,8 @@ func (s *Syncer) sync(ctx context.Context, creds *storage.GarminCredentials, sta
 		if err != nil {
 			return err
 		}
-		if current == nil || current.APIKey != creds.APIKey {
-			return nil
+		if current == nil || !current.Generation.Equal(creds.Generation) {
+			return errSuperseded
 		}
 
 		serverError, err := s.syncRun(ctx, creds, id, stats)
@@ -189,7 +204,11 @@ func (s *Syncer) sync(ctx context.Context, creds *storage.GarminCredentials, sta
 			return fmt.Errorf("%d server errors in a row, last: %s", abortAfter, stats.errors[len(stats.errors)-1])
 		}
 	}
-	return s.db.CompleteGarminSync(ctx, uid, began)
+	completed, err := s.db.CompleteGarminSync(ctx, creds, began)
+	if err == nil && !completed {
+		return errSuperseded
+	}
+	return err
 }
 
 // syncRun handles one activity. A returned error ends the cycle; a defect of the
