@@ -33,13 +33,13 @@ func TestGetSleepsFollowsPages(t *testing.T) {
 			t.Errorf("call %d: query %v", calls, q)
 		}
 		if calls == 1 {
-			_, _ = fmt.Fprint(w, `{"records":[{"score_state":"SCORED"}],"next_token":"n2"}`)
+			_, _ = fmt.Fprint(w, `{"records":[{"start":"2026-03-01T22:00:00Z","end":"2026-03-02T06:00:00Z","score_state":"SCORED"}],"next_token":"n2"}`)
 			return
 		}
 		if q.Get("nextToken") != "n2" {
 			t.Errorf("nextToken = %q, want n2", q.Get("nextToken"))
 		}
-		_, _ = fmt.Fprint(w, `{"records":[{"score_state":"SCORED"}],"next_token":""}`)
+		_, _ = fmt.Fprint(w, `{"records":[{"start":"2026-03-01T22:00:00Z","end":"2026-03-02T06:00:00Z","score_state":"SCORED"}],"next_token":""}`)
 	})
 	got, err := c.GetSleeps(context.Background(), "tok", time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
@@ -50,15 +50,18 @@ func TestGetSleepsFollowsPages(t *testing.T) {
 	}
 }
 
-// TestGetSleepsRefusesAPageWithoutRecords catches a malformed second page being
+// TestGetSleepsRefusesAMalformedPage catches a malformed second page being
 // read as the end: the sync would count as complete and never fetch the older
-// nights.
-func TestGetSleepsRefusesAPageWithoutRecords(t *testing.T) {
-	for _, body := range []string{`null`, `{}`, `{"records":null}`} {
+// nights. A sleep without times would also date the cleanup of moved nights in
+// year 1 and delete all of them.
+func TestGetSleepsRefusesAMalformedPage(t *testing.T) {
+	for _, body := range []string{`null`, `{}`, `{"records":null}`, `{"records":[{}]}`,
+		`{"records":[{"start":"2026-03-01T22:00:00Z"}]}`, `{"records":[{"end":"2026-03-02T06:00:00Z"}]}`,
+		`{"records":[{"start":"2026-03-02T06:00:00Z","end":"2026-03-01T22:00:00Z"}]}`} {
 		calls := 0
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			if calls++; calls == 1 {
-				_, _ = fmt.Fprint(w, `{"records":[{"score_state":"SCORED"}],"next_token":"n2"}`)
+				_, _ = fmt.Fprint(w, `{"records":[{"start":"2026-03-01T22:00:00Z","end":"2026-03-02T06:00:00Z","score_state":"SCORED"}],"next_token":"n2"}`)
 				return
 			}
 			_, _ = fmt.Fprint(w, body)

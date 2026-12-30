@@ -90,6 +90,13 @@ func (c *Client) GetSleeps(ctx context.Context, token string, from time.Time) ([
 		if page.Records == nil {
 			return nil, fmt.Errorf("whoop sleeps response has no records")
 		}
+		// A sleep without times would be dated in year 1, and removeMoved takes
+		// the oldest date as the start of the range it cleans up.
+		for _, s := range page.Records {
+			if s.Start.IsZero() || s.End.Before(s.Start) {
+				return nil, fmt.Errorf("whoop sleeps response has a sleep without a valid time range")
+			}
+		}
 		sleeps = append(sleeps, page.Records...)
 		if page.NextToken == "" {
 			return sleeps, nil

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,7 +26,9 @@ const syncTestUser = 4252
 // stored. It also catches a night staying on its old date after WHOOP moved it,
 // and an empty answer deleting nights. Reconnecting while a sync reads must
 // leave the new connection its full history, and a second sync started then
-// must not read next to the first.
+// must not read next to the first. A reconnect that is under way when the sync
+// wants to write must keep the old account's nights out, and a malformed answer
+// must not delete nights.
 func TestSyncUser(t *testing.T) {
 	dsn := os.Getenv("FREEREPS_TEST_DSN")
 	if dsn == "" {
@@ -65,7 +68,7 @@ func TestSyncUser(t *testing.T) {
 
 	end := time.Now().UTC().Truncate(24 * time.Hour).Add(-18 * time.Hour)
 	var starts []string
-	fail, empty := false, false
+	fail, empty, malformed := false, false, false
 	var during func() // runs once, while WHOOP answers
 	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if f := during; f != nil {
@@ -75,6 +78,10 @@ func TestSyncUser(t *testing.T) {
 		starts = append(starts, r.URL.Query().Get("start"))
 		if fail {
 			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if malformed {
+			_, _ = fmt.Fprint(w, `{"records":[{}]}`)
 			return
 		}
 		if empty {
@@ -162,6 +169,36 @@ func TestSyncUser(t *testing.T) {
 		t.Error("a sync of the previous connection marked the new one as complete")
 	}
 
+	// The full history is due again, so the malformed sleep would set the range
+	// to clean up.
+	stored := dates()
+	malformed = true
+	s.SyncUser(ctx, syncTestUser)
+	malformed = false
+	if got := dates(); got != stored || lastSync() != nil {
+		t.Errorf("nights %q after a malformed answer, want %s; last sync %v", got, stored, lastSync())
+	}
+
+	var connected sync.WaitGroup
+	during = func() {
+		unlock := s.tokenMgr.lock(syncTestUser)
+		connected.Go(func() {
+			defer unlock()
+			time.Sleep(200 * time.Millisecond) // ample for the sync to write if it did not wait
+			if err := db.ConnectWhoop(ctx, storage.WhoopToken{
+				UserID: syncTestUser, AccessToken: "c", RefreshToken: "r", ExpiresAt: time.Now().Add(time.Hour),
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	end = end.AddDate(0, 0, -1)
+	s.SyncUser(ctx, syncTestUser)
+	connected.Wait()
+	if got := dates(); got != stored {
+		t.Errorf("nights %q, want %s: a sync wrote for a connection being replaced", got, stored)
+	}
+
 	rows, err := db.Pool.Query(ctx,
 		`SELECT status || ' ' || sleep_sessions FROM import_logs WHERE user_id = $1 AND source = 'whoop_sync' ORDER BY id`, syncTestUser)
 	if err != nil {
@@ -176,7 +213,7 @@ func TestSyncUser(t *testing.T) {
 		}
 		runs = append(runs, r)
 	}
-	if fmt.Sprint(runs) != "[error 0 success 1 success 0 success 0 success 1 error 0]" {
+	if fmt.Sprint(runs) != "[error 0 success 1 success 0 success 0 success 1 error 0 error 0 error 0]" {
 		t.Errorf("import log %v", runs)
 	}
 }

@@ -107,6 +107,9 @@ func (s *Syncer) syncSleep(ctx context.Context, userID int, now time.Time) (sync
 	if err != nil {
 		return stats, err
 	}
+	if stored == nil {
+		return stats, fmt.Errorf("no whoop credentials configured for user %d", userID)
+	}
 	token, err := s.tokenMgr.GetValidToken(ctx, userID)
 	if err != nil {
 		return stats, err
@@ -120,11 +123,14 @@ func (s *Syncer) syncSleep(ctx context.Context, userID int, now time.Time) (sync
 	}
 	// The sleeps belong to the connection they were read with. Reading a long
 	// history takes minutes, in which the user can connect another account.
+	// Connecting and disconnecting take the same lock, so the connection stays
+	// the one checked here until everything is written.
+	defer s.tokenMgr.lock(userID)()
 	current, err := s.db.GetWhoopToken(ctx, userID)
 	if err != nil {
 		return stats, err
 	}
-	if stored == nil || current == nil || !current.ConnectedAt.Equal(stored.ConnectedAt) {
+	if current == nil || !current.ConnectedAt.Equal(stored.ConnectedAt) {
 		return stats, fmt.Errorf("the whoop connection changed during the sync")
 	}
 	nights, counts := MapNights(sleeps, userID, loc)
