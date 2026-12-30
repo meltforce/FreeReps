@@ -1,6 +1,14 @@
 package server
 
-import "testing"
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/meltforce/meltkit/pkg/auth"
+)
 
 // TestValidateAlertSettings covers the inputs the Settings form can produce. The
 // topic path is the case worth a test: a subscriber listens on one topic, so a
@@ -56,5 +64,49 @@ func TestValidateAlertSettings(t *testing.T) {
 	noSilence.AppleSilenceSec = 0
 	if msg := validateAlertSettings(noSilence); msg != "" {
 		t.Errorf("apple_silence_sec = 0 rejected: %s", msg)
+	}
+}
+
+// TestAlertRoutesNeedAdmin would catch an alert route that a non-admin can
+// call: the channel is one row for the whole instance, so reading it shows the
+// other users' sync errors, and writing it decides where the server posts.
+// Without application login there is no admin flag and the routes stay open.
+func TestAlertRoutesNeedAdmin(t *testing.T) {
+	routes := []struct {
+		method string
+		call   func(*Server) http.HandlerFunc
+	}{
+		{http.MethodGet, func(s *Server) http.HandlerFunc { return s.handleAlertSettings }},
+		{http.MethodPut, func(s *Server) http.HandlerFunc { return s.handleSaveAlertSettings }},
+		{http.MethodPost, func(s *Server) http.HandlerFunc { return s.handleTestAlert }},
+	}
+	request := func(method string, admin bool) *http.Request {
+		r := httptest.NewRequest(method, "/", strings.NewReader("not json"))
+		ctx := context.WithValue(r.Context(), userIDKey, 3)
+		return r.WithContext(context.WithValue(ctx, userInfoKey, UserInfo{Login: "u", IsAdmin: admin}))
+	}
+
+	for _, rt := range routes {
+		rec := httptest.NewRecorder()
+		rt.call(&Server{auth: &auth.Auth{}})(rec, request(rt.method, false))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s as non-admin = %d, want 404", rt.method, rec.Code)
+		}
+	}
+
+	// Past the gate the two writing handlers stop at the bad body and at the
+	// missing watcher, before they need a database.
+	for name, s := range map[string]*Server{"admin": {auth: &auth.Auth{}}, "no application login": {}} {
+		admin := name == "admin"
+		rec := httptest.NewRecorder()
+		s.handleSaveAlertSettings(rec, request(http.MethodPut, admin))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: PUT = %d, want 400", name, rec.Code)
+		}
+		rec = httptest.NewRecorder()
+		s.handleTestAlert(rec, request(http.MethodPost, admin))
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: test = %d, want 503", name, rec.Code)
+		}
 	}
 }

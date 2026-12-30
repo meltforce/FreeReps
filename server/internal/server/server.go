@@ -313,7 +313,8 @@ func (s *Server) routes() {
 		r.Get("/api/v1/state-of-mind", s.handleGetStateOfMind)
 		r.Get("/api/v1/category-samples", s.handleGetCategorySamples)
 
-		// Alert channel — configuration, state and a manual test
+		// Alert channel — configuration, state and a manual test. One channel
+		// serves the whole instance, so these are for admins (instanceAdmin).
 		r.Get("/api/v1/alerts", s.handleAlertSettings)
 		r.Put("/api/v1/alerts", s.handleSaveAlertSettings)
 		r.Post("/api/v1/alerts/test", s.handleTestAlert)

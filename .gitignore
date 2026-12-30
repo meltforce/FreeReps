@@ -29,6 +29,7 @@ config.yaml
 config.mcp.yaml
 server/config.yaml
 server/config.mcp.yaml
+server/.env
 
 # Tailscale state
 server/tsnet-*/
