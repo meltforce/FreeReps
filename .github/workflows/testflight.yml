@@ -5,9 +5,10 @@
 # Two jobs, because whatever runs beside the App Store Connect key can read it:
 #
 #   archive  builds the requested commit and holds no credential.
-#   upload   signs and uploads that archive with scripts from main. It waits
-#            for the owner's approval in the environment `testflight`, which
-#            admits only main. Only there does the job get an OIDC token that
+#   upload   signs and uploads that archive with scripts from main. It runs
+#            without a click in the environment `testflight`, which admits
+#            only main; changes to this path pass the check `codex` before
+#            they merge. Only there does the job get an OIDC token that
 #            the Tailscale federated identity accepts, and with it an ephemeral
 #            node that may read the key from setec. GitHub stores no key.
 #
@@ -64,7 +65,7 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: tools/testflight/archive.sh source "$RUNNER_TEMP/FreeReps.xcarchive" "$((100 + GITHUB_RUN_NUMBER))" "$VERSION"
 
-      # What the owner reads before approving the upload.
+      # What the owner reads to see which commit was uploaded.
       - name: Summary
         env:
           REF: ${{ inputs.ref || github.head_ref }}

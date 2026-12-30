@@ -1,0 +1,38 @@
+# Check `codex`: a pull request that changes the TestFlight upload path passes
+# only with a clean Codex review of its head commit (scripts/codex-gate.sh).
+# Any other pull request passes at once.
+#
+# pull_request_target, so that this file and the script come from main and a
+# pull request cannot change the gate it is judged by. For the same reason the
+# job never checks out or runs anything from the pull request.
+name: codex-gate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: codex-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # No `if:` on the job: a skipped job would satisfy the required check.
+  codex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for the Codex review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: scripts/codex-gate.sh check

@@ -40,9 +40,9 @@ rejects (ITMS-90626). Its header carries both reasons.
 gh workflow run testflight.yml -f ref=<branch> -f version=<X.Y.Z>
 ```
 
-`.github/workflows/testflight.yml` archives the ref without a key and waits for
-the owner's approval in the environment `testflight` before it signs and
-uploads. Start it only when the owner asks for a build. The version has to be
+`.github/workflows/testflight.yml` archives the ref without a key, then signs and
+uploads it with scripts from `main`. Nothing asks for approval in between, so
+start it only when the owner asks for a build. The version has to be
 above the one in the App Store, which takes no further builds; the build number
 is set by the run. Builds are limited to internal testers unless
 `internal_only=false`. A new app extension needs an entry in
