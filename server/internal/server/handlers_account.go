@@ -41,6 +41,16 @@ func (s *Server) adminUser(w http.ResponseWriter, r *http.Request) (int, bool) {
 	return uid, true
 }
 
+// instanceAdmin gates settings that hold for the whole instance rather than for
+// one user. Unlike adminUser it also passes without application login: there is
+// no admin flag then, and every caller administers the instance (handleMe).
+func (s *Server) instanceAdmin(w http.ResponseWriter, r *http.Request) (int, bool) {
+	if s.auth == nil {
+		return mustUserID(w, r)
+	}
+	return s.adminUser(w, r)
+}
+
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {

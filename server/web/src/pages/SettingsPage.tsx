@@ -36,12 +36,14 @@ const TABS = [
 
 type TabID = (typeof TABS)[number]["id"];
 
-/* Account and Users exist only with application login; Users only for an
-   admin, because /admin/users answers 404 to everyone else. */
+/* Account and Users exist only with application login. Users and Alerts are for
+   admins, because their routes answer 404 to everyone else; without application
+   login /me reports every caller as admin. */
 function visibleTabs(me: UserInfo | undefined) {
   return TABS.filter((t) => {
     if (t.id === "account") return me?.auth_enabled === true;
     if (t.id === "users") return me?.auth_enabled === true && me.is_admin;
+    if (t.id === "alerts") return me?.is_admin === true;
     return true;
   });
 }
