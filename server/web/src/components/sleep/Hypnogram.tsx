@@ -20,7 +20,7 @@ export default function Hypnogram({ stages, compact = false }: Props) {
   if (stages.length === 0) {
     return (
       <p style={{ color: "var(--color-neutral-600)", fontSize: 13 }}>
-        No stage data for this night.
+        The source recorded no stage sequence for this night.
       </p>
     );
   }

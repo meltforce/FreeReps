@@ -1,4 +1,5 @@
-# Required check `ios`: the companion app compiles. It reports on every PR,
+# Required check `ios`: the companion app compiles and the unit tests
+# of its logic pass. It reports on every PR,
 # because a required check that a path filter leaves out stays pending and
 # blocks the merge; the macOS build itself runs only when the app or this
 # workflow changed.
@@ -55,6 +56,15 @@ jobs:
             -scheme FreeReps \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
+      # The count is checked because `swift test` also succeeds without tests.
+      - name: Unit tests
+        run: |
+          log="$RUNNER_TEMP/tests.log"
+          status=0
+          swift test --package-path . > "$log" 2>&1 || status=$?
+          cat "$log"
+          [ "$status" = 0 ] || exit "$status"
+          grep -qE "Executed [1-9][0-9]* tests?, with 0 failures" "$log"
 
   ios:
     needs: [changes, build]

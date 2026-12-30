@@ -4,6 +4,23 @@
 - Requires physical device (HealthKit unavailable in Simulator)
 - Bundle ID: `com.meltforce.freereps`
 
+## Unit tests
+
+```bash
+swift test --package-path app
+# without a Swift toolchain, such as in a cloud session (start dockerd first):
+docker run --rm -v "$PWD/app:/src:ro" swift:6.1-noble \
+    swift test --package-path /src --scratch-path /tmp/build
+```
+
+They cover `Sources/FreeReps/Logic`, which `Package.swift` builds without the
+rest of the app. Code there imports only Foundation; a decision worth testing
+goes behind a protocol or closure on plain data, because HealthKit objects
+cannot be created in a test. A new file there also has to be added to
+`FreeReps.xcodeproj`. The tests do not run in the Simulator: on the runner of the
+check `ios`, no test had started after ten minutes. What HealthKit and the Watch
+deliver still has to be checked on a device.
+
 ## Uploading a build
 
 ```bash
@@ -16,6 +33,20 @@ it already has. Use the script rather than `xcodebuild -exportArchive`
 directly: with Homebrew's rsync on PATH the export fails with "Copy failed",
 and the script checks the App Intent metadata for the words App Store Connect
 rejects (ITMS-90626). Its header carries both reasons.
+
+## TestFlight without a Mac
+
+```bash
+gh workflow run testflight.yml -f ref=<branch> -f version=<X.Y.Z>
+```
+
+`.github/workflows/testflight.yml` archives the ref without a key, then signs and
+uploads it with scripts from `main`. Nothing asks for approval in between, so
+start it only when the owner asks for a build. The version has to be
+above the one in the App Store, which takes no further builds; the build number
+is set by the run. Builds are limited to internal testers unless
+`internal_only=false`. A new app extension needs an entry in
+`tools/testflight/entitlements.py`.
 
 ## App Store review server
 

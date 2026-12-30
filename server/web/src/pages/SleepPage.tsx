@@ -7,15 +7,19 @@ import RangeControl from "../components/RangeControl";
 import { HeroCell, MobileStat, Section } from "../components/figures";
 import Hypnogram, { hourTicks } from "../components/sleep/Hypnogram";
 import NightsChart from "../components/sleep/NightsChart";
-import StageComposition, {
-  type StageTotals,
-} from "../components/sleep/StageComposition";
+import StageComposition from "../components/sleep/StageComposition";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 import {
   formatClock,
   formatDayMonth,
   formatHoursMinutes,
 } from "../utils/format";
+import {
+  hasStageCourse,
+  stagesForSession,
+  stageTotals,
+  type StageTotals,
+} from "../utils/sleepStages";
 import { stageColor } from "../utils/stageColors";
 import { queryMessage, queryState } from "../utils/queryState";
 
@@ -79,7 +83,7 @@ export default function SleepPage() {
     [stages, last],
   );
 
-  const totals = useMemo(() => stageTotals(lastNightStages), [lastNightStages]);
+  const totals = useMemo(() => stageTotals(lastNightStages, last), [lastNightStages, last]);
 
   const setRange = (next: Range) => {
     const p = new URLSearchParams(params);
@@ -114,6 +118,9 @@ export default function SleepPage() {
     sessions.length > 0
       ? sessions.reduce((a, s) => a + s.TotalSleep, 0) / sessions.length
       : null;
+
+  // Without staged segments the plot would show the awakenings alone.
+  const course = hasStageCourse(lastNightStages) ? lastNightStages : [];
 
   const awakenings = lastNightStages.filter((s) => s.Stage === "Awake").length;
 
@@ -173,7 +180,7 @@ export default function SleepPage() {
         <DesktopSleep
           session={last}
           pinned={pinned}
-          stages={lastNightStages}
+          stages={course}
           totals={totals}
           sessions={sessions}
           allStages={stages}
@@ -184,7 +191,7 @@ export default function SleepPage() {
         <MobileSleep
           session={last}
           pinned={pinned}
-          stages={lastNightStages}
+          stages={course}
           totals={totals}
           sessions={sessions}
         />
@@ -497,26 +504,4 @@ function NightRow({ session }: { session: SleepSession }) {
 function pctOf(part: number, whole: number): string {
   if (whole <= 0) return "";
   return `${((part / whole) * 100).toFixed(0)}% of sleep`;
-}
-
-function stagesForSession(
-  stages: SleepStage[],
-  session: SleepSession,
-): SleepStage[] {
-  const from = new Date(session.SleepStart).getTime();
-  const to = new Date(session.SleepEnd).getTime();
-  return stages.filter((s) => {
-    const t = new Date(s.StartTime).getTime();
-    return t >= from && t < to;
-  });
-}
-
-function stageTotals(stages: SleepStage[]): StageTotals {
-  const totals: StageTotals = { Deep: 0, Core: 0, REM: 0, Awake: 0 };
-  for (const s of stages) {
-    if (s.Stage in totals) {
-      totals[s.Stage as keyof StageTotals] += s.DurationHr;
-    }
-  }
-  return totals;
 }
