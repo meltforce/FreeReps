@@ -122,7 +122,7 @@ func TestSummaryAndDeliveredSessions(t *testing.T) {
 
 	bare := summaryNight()
 	bare.Core, bare.Deep, bare.REM = 0, 0, 0
-	if err := db.InsertSleepSession(ctx, bare); err != nil {
+	if _, err := db.InsertSleepSession(ctx, bare); err != nil {
 		t.Fatal(err)
 	}
 	if deep := deepSleep(t, db); !near(deep, 1) {
@@ -131,7 +131,7 @@ func TestSummaryAndDeliveredSessions(t *testing.T) {
 
 	oura := summaryNight()
 	oura.Deep = 2
-	if err := db.InsertSleepSession(ctx, oura); err != nil {
+	if _, err := db.InsertSleepSession(ctx, oura); err != nil {
 		t.Fatal(err)
 	}
 	upsertSummary(t, db, summaryNight(), SummaryYielded)
@@ -152,7 +152,7 @@ func TestRemoveStaleSummaries(t *testing.T) {
 		row := summaryNight()
 		row.Date = dec(day, 0, 0)
 		if day == 5 {
-			if err := db.InsertSleepSession(ctx, row); err != nil {
+			if _, err := db.InsertSleepSession(ctx, row); err != nil {
 				t.Fatal(err)
 			}
 			continue

@@ -198,11 +198,14 @@ func (db *DB) UpsertSummarySleepSession(ctx context.Context, row models.SleepSes
 		return SummaryYielded, nil
 	}
 
-	// The metric derived from the replaced session would otherwise stay next to
-	// this one and win or lose by the alphabet, as neither source is ranked.
+	// The metric of the replaced session would otherwise stay next to this one
+	// and win or lose by the alphabet, as neither source is ranked. A session
+	// without stages comes from these two.
 	noon := row.Date.Add(12 * time.Hour)
-	if err := deleteSleepMetric(ctx, tx, row.UserID, row.Date, derivedSleepSource); err != nil {
-		return SummaryYielded, err
+	for _, replaced := range []string{derivedSleepSource, AggregatedSleepSource} {
+		if err := deleteSleepMetric(ctx, tx, row.UserID, row.Date, replaced); err != nil {
+			return SummaryYielded, err
+		}
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO health_metrics (time, user_id, metric_name, source, client, units, qty)

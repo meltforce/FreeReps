@@ -290,7 +290,7 @@ func (s *Syncer) fetchAndStore(ctx context.Context, userID int, token, dataType,
 		}
 		sessions, stages := MapSleepSessions(items, userID)
 		for _, session := range sessions {
-			if err := s.db.InsertSleepSession(ctx, session); err != nil {
+			if _, err := s.db.InsertSleepSession(ctx, session); err != nil {
 				s.log.Warn("inserting oura sleep session", "error", err)
 			} else {
 				stats.sleepSessions++

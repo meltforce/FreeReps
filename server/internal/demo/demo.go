@@ -50,7 +50,7 @@ func Seed(ctx context.Context, db *storage.DB, log *slog.Logger) error {
 	// Sleep
 	sessions, stages := generateSleep(rng, start, now)
 	for _, s := range sessions {
-		if err := db.InsertSleepSession(ctx, s); err != nil {
+		if _, err := db.InsertSleepSession(ctx, s); err != nil {
 			return fmt.Errorf("demo: insert sleep session: %w", err)
 		}
 	}

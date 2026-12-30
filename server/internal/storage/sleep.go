@@ -18,8 +18,10 @@ import (
 // derived mark, so BackfillSleepSessions leaves the row alone from then on. A
 // summary (UpsertSummarySleepSession) is only replaced by a session that
 // carries stages: Health Auto Export forwards the same night without them.
-func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow) error {
-	_, err := db.writeSession(ctx, row.UserID, row.Date,
+// Returns false when the summary stayed; the caller then leaves out the
+// sleep_analysis metric of its session too.
+func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow) (bool, error) {
+	written, err := db.writeSession(ctx, row.UserID, row.Date,
 		`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		 ON CONFLICT (user_id, date) DO UPDATE SET
@@ -40,9 +42,9 @@ func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow
 		row.UserID, row.Date, row.TotalSleep, row.Asleep, row.Core, row.Deep, row.REM,
 		row.InBed, row.SleepStart, row.SleepEnd, row.InBedStart, row.InBedEnd)
 	if err != nil {
-		return fmt.Errorf("inserting sleep session: %w", err)
+		return false, fmt.Errorf("inserting sleep session: %w", err)
 	}
-	return nil
+	return written > 0, nil
 }
 
 // writeSession runs an upsert of the session of date. When that replaces a
@@ -227,6 +229,10 @@ func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error
 // derivedSleepSource is the source of the sleep_analysis metric written next to
 // a derived session.
 const derivedSleepSource = "FreeReps Backfill"
+
+// AggregatedSleepSource is the source of the sleep_analysis metric written next
+// to a session Health Auto Export delivered as a whole.
+const AggregatedSleepSource = "Health Auto Export"
 
 // sleepRebuildMargin is how far around newly stored stages the stages are read
 // to derive the sessions those stages belong to. A session holds every sleep
