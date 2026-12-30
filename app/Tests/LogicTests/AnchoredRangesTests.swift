@@ -36,6 +36,35 @@ final class AnchoredRangesTests: XCTestCase {
         XCTAssertFalse(saved)
     }
 
+    /// Catches an unreadable route that holds back the routes in later ranges, and an
+    /// anchor that moves past it. The next sync reads it and may store the anchor.
+    func testUnreadableRouteKeepsTheAnchorButNotTheLaterRanges() async throws {
+        let first = FakeRouteIO.Workout(name: "run", start: at(0), end: at(10), routes: [.init(error: ReadFailure())])
+        let second = FakeRouteIO.Workout(name: "walk", start: at(9_999), end: at(10_010), routes: [.init()])
+        let io = FakeRouteIO([first, second])
+        var saved = false
+        func sync() async throws -> Int {
+            try await AnchoredRanges.send(ranges, sync: { start, end in
+                try await RouteSync.run(io, since: start, until: end, anchored: true)
+            }, saveAnchor: { saved = true })
+        }
+
+        do {
+            _ = try await sync()
+            XCTFail("the read failure was swallowed")
+        } catch {
+            XCTAssertTrue(error is UnreadableRoute, "\(error)")
+        }
+        XCTAssertEqual(io.sent, ["walk"])
+        XCTAssertFalse(saved)
+
+        io.workouts[0].routes = [.init()]
+        let count = try await sync()
+        XCTAssertEqual(count, 2)
+        XCTAssertEqual(io.sent, ["walk", "run", "walk"])
+        XCTAssertTrue(saved)
+    }
+
     /// Catches an aggregate range that starts or ends inside a bucket: the server
     /// would replace a whole hour with the sum of a part of it.
     func testAggregatedRangeCoversWholeBuckets() {
