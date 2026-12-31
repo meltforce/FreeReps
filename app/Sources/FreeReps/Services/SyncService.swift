@@ -635,7 +635,7 @@ final class SyncService: ObservableObject {
         targets.append(AnchoredTarget(
             id: "workout_routes", name: "Workout Routes", categoryID: "cat_workout_routes",
             type: HKSeriesType.workoutRoute(), bucket: nil, metrics: [],
-            sync: { [self] start, end in try await syncWorkoutRoutes(since: start, until: end) }
+            sync: { [self] start, end in try await syncWorkoutRoutes(since: start, until: end, anchored: true) }
         ))
         if let bp = HKObjectType.correlationType(forIdentifier: .bloodPressure) {
             targets.append(AnchoredTarget(
@@ -1052,9 +1052,9 @@ final class SyncService: ObservableObject {
 
     // MARK: - Workout route sync
 
-    private func syncWorkoutRoutes(since: Date?, until: Date? = nil) async throws -> Int {
+    private func syncWorkoutRoutes(since: Date?, until: Date? = nil, anchored: Bool = false) async throws -> Int {
         let io = HealthKitRouteIO(healthKit: healthKit) { [self] in _ = try await ingest($0) }
-        return try await RouteSync.run(io, since: since, until: until)
+        return try await RouteSync.run(io, since: since, until: until, anchored: anchored)
     }
 
     private struct HealthKitRouteIO: WorkoutRouteIO {
@@ -1062,10 +1062,12 @@ final class SyncService: ObservableObject {
         let ingest: (FreeRepsPayload) async throws -> Void
 
         func streamWorkouts(
-            from start: Date?, until end: Date?,
+            from start: Date?, until end: Date?, includingOverlapping: Bool,
             handler: ([HKWorkout]) async throws -> Void
         ) async throws {
-            try await healthKit.streamWorkouts(from: start, until: end, handler: handler)
+            try await healthKit.streamWorkouts(
+                from: start, until: end, includingOverlapping: includingOverlapping, handler: handler
+            )
         }
 
         func routes(of workout: HKWorkout) async throws -> [HKWorkoutRoute] {

@@ -37,7 +37,7 @@ const (
 // state of every condition, so the Settings screen shows what is configured and
 // what that configuration currently reports.
 func (s *Server) handleAlertSettings(w http.ResponseWriter, r *http.Request) {
-	if _, ok := mustUserID(w, r); !ok {
+	if _, ok := s.instanceAdmin(w, r); !ok {
 		return
 	}
 
@@ -115,7 +115,7 @@ func (s *Server) handleAlertSettings(w http.ResponseWriter, r *http.Request) {
 
 // handleSaveAlertSettings replaces the channel configuration.
 func (s *Server) handleSaveAlertSettings(w http.ResponseWriter, r *http.Request) {
-	if _, ok := mustUserID(w, r); !ok {
+	if _, ok := s.instanceAdmin(w, r); !ok {
 		return
 	}
 
@@ -203,7 +203,7 @@ func validateAlertSettings(b alertSettingsBody) string {
 // It sends whatever is stored, not the form's unsaved contents: a test that
 // passes has then proven the configuration the watcher will use.
 func (s *Server) handleTestAlert(w http.ResponseWriter, r *http.Request) {
-	if _, ok := mustUserID(w, r); !ok {
+	if _, ok := s.instanceAdmin(w, r); !ok {
 		return
 	}
 	if s.alerts == nil {

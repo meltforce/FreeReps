@@ -33,16 +33,25 @@ enum AnchoredRanges {
 
     /// Sends each range and then stores the anchor that covers them. A range that
     /// fails leaves the anchor where it was, so the next sync sends them again.
+    ///
+    /// An unreadable route may stay unreadable, so it does not hold back the ranges
+    /// after it. Any other error ends the loop at once.
     static func send(
         _ ranges: [DateInterval],
         sync: (Date, Date) async throws -> Int,
         saveAnchor: () -> Void
     ) async throws -> Int {
         var count = 0
+        var unreadable: UnreadableRoute?
         for range in ranges {
             try Task.checkCancellation()
-            count += try await sync(range.start, range.end)
+            do {
+                count += try await sync(range.start, range.end)
+            } catch let error as UnreadableRoute {
+                unreadable = error
+            }
         }
+        if let unreadable { throw unreadable }
         saveAnchor()
         return count
     }

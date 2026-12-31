@@ -159,9 +159,29 @@ frontend dependency versions in
 git clone https://github.com/meltforce/FreeReps.git
 cd FreeReps/server
 cp config.example.yaml config.yaml
-# Edit config.yaml — set the database password, choose Tailscale or application login
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+# Edit config.yaml: choose Tailscale or application login
 docker compose up -d
 ```
+
+The database password comes from `.env` and replaces the one in `config.yaml`.
+PostgreSQL takes it only when it creates the database. **An installation from
+before this variable existed** has the password `freereps`; change it in the
+running database, then start with the new one:
+
+```bash
+cd FreeReps/server
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+. ./.env
+docker compose exec db psql -U freereps -c "ALTER USER freereps PASSWORD '$POSTGRES_PASSWORD'"
+docker compose up -d --build
+```
+
+`docker-compose.yml` publishes port 8080 and the database on `127.0.0.1` only.
+For a reverse proxy on another host, set `FREEREPS_HTTP_BIND` in `.env` to the
+address it connects to, and switch on [application login](#access) first:
+without it and without Tailscale, anyone who reaches the port reads and writes
+the health data.
 
 To use the pre-built image from Docker Hub instead of building locally, replace the `app` service's `build: .` with `image: meltforce/freereps:latest` in `docker-compose.yml`.
 
@@ -652,7 +672,8 @@ Settings → **Alerts**: the topic URL, the format, the name to report as, the c
 the failure threshold, the silence threshold, and a button that posts a test
 message on 9200 with `status: 1`. The values live in the database; the `alerts`
 block in `config.yaml` seeds them on first start only, so a redeploy cannot
-overwrite what was entered in the UI.
+overwrite what was entered in the UI. There is one channel per instance, so with
+[application login](#access) only an admin sees and changes it.
 
 ```yaml
 alerts:
@@ -686,9 +707,10 @@ Run a FreeReps server with demo data, for a first look or for testing an ingest 
 cd FreeReps/server
 cp config.example.yaml config.yaml
 # Set tailscale.enabled: false in config.yaml for local dev
+[ -f .env ] || echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
 
 docker compose up -d db
-docker compose run --rm -e FREEREPS_DEMO=true app
+docker compose run --rm --service-ports -e FREEREPS_DEMO=true app
 ```
 
 **From source**
@@ -697,10 +719,12 @@ docker compose run --rm -e FREEREPS_DEMO=true app
 cd FreeReps/server
 cp config.example.yaml config.yaml
 # Set tailscale.enabled: false in config.yaml for local dev
+[ -f .env ] || echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+. ./.env
 
 docker compose up -d db
 cd web && npm ci && npm run build && cd ..
-go run ./cmd/freereps -config config.yaml -demo
+FREEREPS_DB_PASSWORD=$POSTGRES_PASSWORD go run ./cmd/freereps -config config.yaml -demo
 ```
 
 With an `auth:` block that includes `methods: [password]`, set `FREEREPS_DEMO_PASSWORD` as well: the demo data belongs to user 1, and that variable gives it the login `demo` with that password. Without it no account can see the data.

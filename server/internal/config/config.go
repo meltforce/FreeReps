@@ -322,6 +322,10 @@ func Load(path string) (*Config, error) {
 		}
 		cfg.Oura.SyncInterval = d
 	}
+	// The ticker of the sync panics on these, also without a connected user.
+	if cfg.Oura.SyncInterval <= 0 {
+		return nil, fmt.Errorf("oura.sync_interval must be positive, got %q", cfg.Oura.RawSyncInterval)
+	}
 
 	// Parse Hevy sync interval.
 	if cfg.Hevy.RawSyncInterval != "" {
@@ -330,6 +334,9 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("parsing hevy.sync_interval: %w", err)
 		}
 		cfg.Hevy.SyncInterval = d
+	}
+	if cfg.Hevy.SyncInterval <= 0 {
+		return nil, fmt.Errorf("hevy.sync_interval must be positive, got %q", cfg.Hevy.RawSyncInterval)
 	}
 
 	if cfg.OpenGym.RawSyncInterval != "" {
@@ -347,6 +354,9 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("parsing withings.sync_interval: %w", err)
 		}
 		cfg.Withings.SyncInterval = d
+	}
+	if cfg.Withings.SyncInterval <= 0 {
+		return nil, fmt.Errorf("withings.sync_interval must be positive, got %q", cfg.Withings.RawSyncInterval)
 	}
 
 	// Parse WHOOP sync interval.
