@@ -45,7 +45,7 @@ const (
 	MonitorHevyStale     = 9208
 	MonitorOpenGymSync   = 9209
 	MonitorOpenGymStale  = 9210
-	MonitorWhoopSync     = 9211
+	MonitorWhoopSync     = 9213 // 9211 and 9212 belong to the Garmin sync (#48)
 )
 
 // maxMsgLen keeps a message readable wherever it is displayed. The upstream error

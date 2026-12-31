@@ -618,7 +618,7 @@ loops, so a syncer that stopped running is covered as well:
 | 9206 / 9207 / 9208 | the Withings, Oura or Hevy sync keeps succeeding without storing a row for 7 days, 48 hours or 14 days |
 | 9209 | the openGym sync failed the configured number of times in a row, including a run with a refused workout |
 | 9210 | the openGym sync keeps succeeding without storing a new or changed workout for 14 days |
-| 9211 | the WHOOP sync failed the configured number of times in a row |
+| 9213 | the WHOOP sync failed the configured number of times in a row |
 
 Two formats are available, chosen per deployment under Settings → Alerts.
 
