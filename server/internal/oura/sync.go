@@ -374,8 +374,14 @@ func (s *Syncer) fetchAndStore(ctx context.Context, userID int, token, dataType,
 		workouts := MapWorkouts(items, userID)
 		stats.workoutsReceived += len(workouts)
 		for _, w := range workouts {
-			if _, err := s.db.InsertWorkout(ctx, w); err != nil {
+			// Oura ranks before Garmin in the workout list, so its row would
+			// hide the full recording of the same run.
+			_, garmin, _, err := s.db.StoreWorkout(ctx, w)
+			if err != nil {
 				s.log.Warn("inserting oura workout", "error", err)
+				continue
+			}
+			if garmin {
 				continue
 			}
 			stats.workoutsInserted++

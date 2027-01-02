@@ -11,6 +11,7 @@ import (
 
 	"github.com/claude/freereps/internal/accounts"
 	"github.com/claude/freereps/internal/alerts"
+	"github.com/claude/freereps/internal/garmin"
 	"github.com/claude/freereps/internal/hevy"
 	"github.com/claude/freereps/internal/ingest/alpha"
 	"github.com/claude/freereps/internal/ingest/health"
@@ -52,6 +53,9 @@ type Server struct {
 	// Hevy integration (nil if not wired up)
 	hevySyncer *hevy.Syncer
 
+	// Garmin integration (nil if not wired up)
+	garminSyncer *garmin.Syncer
+
 	// openGym integration (nil if not wired up)
 	openGymSyncer *opengym.Syncer
 
@@ -80,6 +84,12 @@ func (s *Server) SetOura(tm *oura.TokenManager, syncer *oura.Syncer) {
 // Must be called before the server starts handling requests.
 func (s *Server) SetHevy(syncer *hevy.Syncer) {
 	s.hevySyncer = syncer
+}
+
+// SetGarmin configures the Garmin integration.
+// Must be called before the server starts handling requests.
+func (s *Server) SetGarmin(syncer *garmin.Syncer) {
+	s.garminSyncer = syncer
 }
 
 // SetBaseURL fixes the origin the OAuth redirect URIs are built from. Empty
@@ -350,6 +360,14 @@ func (s *Server) routes() {
 			r.Delete("/disconnect", s.handleWithingsDisconnect)
 		})
 		r.Get("/withings/callback", s.handleWithingsCallback)
+
+		// Garmin integration
+		r.Route("/api/v1/garmin", func(r chi.Router) {
+			r.Get("/status", s.handleGarminStatus)
+			r.Put("/credentials", s.handleGarminCredentials)
+			r.Post("/sync", s.handleGarminSync)
+			r.Delete("/disconnect", s.handleGarminDisconnect)
+		})
 
 		// Hevy integration
 		r.Route("/api/v1/hevy", func(r chi.Router) {

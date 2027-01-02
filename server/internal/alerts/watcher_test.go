@@ -22,6 +22,7 @@ type fakeStore struct {
 	lastWork map[string]time.Time // per source: when a workout was last delivered
 	activity map[string]map[int]storage.RunHistory
 	state    map[int]storage.AlertState
+	garmin   map[int]time.Time // per user: when the Garmin key expires
 }
 
 // newFakeStore starts from a configured, enabled channel with the thresholds the
@@ -72,6 +73,10 @@ func (f *fakeStore) LastWorkoutDeliveryAt(_ context.Context, source string) (tim
 
 func (f *fakeStore) RunHistoryByUser(_ context.Context, source string) (map[int]storage.RunHistory, error) {
 	return f.activity[source], nil
+}
+
+func (f *fakeStore) GarminKeyExpiries(_ context.Context) (map[int]time.Time, error) {
+	return f.garmin, nil
 }
 
 func (f *fakeStore) GetAlertState(_ context.Context, monitorID int) (storage.AlertState, error) {
@@ -618,5 +623,39 @@ func TestStaleSourceStaysSilent(t *testing.T) {
 		if got := staleStatus(t, store, c.monitorID); got == notify.StatusProblem {
 			t.Errorf("%s: fired", c.name)
 		}
+	}
+}
+
+// TestGarminKeyExpiryIsReported catches a key that runs out unnoticed. Garmin
+// has no renewal, so an unreported expiry stops the sync until someone looks.
+func TestGarminKeyExpiryIsReported(t *testing.T) {
+	store := newFakeStore()
+	sender := &recorder{}
+	w := NewWatcher(store, sender, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	sent := func() int {
+		n := 0
+		for _, p := range sender.sent {
+			if p.MonitorID == MonitorGarminKey {
+				n++
+			}
+		}
+		return n
+	}
+
+	store.garmin = map[int]time.Time{1: time.Now().Add(20 * 24 * time.Hour)}
+	w.Check(context.Background())
+	if sent() != 0 {
+		t.Fatal("alert 20 days ahead, want 14")
+	}
+	store.garmin[1] = time.Now().Add(13 * 24 * time.Hour)
+	w.Check(context.Background())
+	w.Check(context.Background())
+	if sent() != 1 {
+		t.Fatalf("%d messages 13 days ahead, want one", sent())
+	}
+	store.garmin[1] = time.Now().Add(300 * 24 * time.Hour)
+	w.Check(context.Background())
+	if sent() != 2 {
+		t.Fatalf("%d messages after a new key, want the resolution as well", sent())
 	}
 }

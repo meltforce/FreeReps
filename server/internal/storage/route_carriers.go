@@ -27,6 +27,10 @@ const twinMatch = `t.user_id = c.user_id AND t.id <> c.id
 	AND t.start_time BETWEEN c.start_time - interval '` + twinTolerance + `' AND c.start_time + interval '` + twinTolerance + `'
 	AND t.end_time   BETWEEN c.end_time   - interval '` + twinTolerance + `' AND c.end_time   + interval '` + twinTolerance + `'`
 
+const isCarrier = `c.source = '' AND c.source_bundle = ''
+	AND c.active_energy_burned IS NULL AND c.total_energy IS NULL
+	AND c.distance IS NULL AND c.avg_heart_rate IS NULL`
+
 // RouteCarrierTwin returns the directly synced workout a route carrier with
 // this id and these times belongs to. It reports none when a workout of the
 // carrier's id exists: that row takes the route.
@@ -58,9 +62,7 @@ func (db *DB) MergeRouteCarriers(ctx context.Context, userID int) (int, error) {
 		`SELECT c.id, t.id, c.start_time, c.end_time
 		   FROM workouts c
 		   JOIN LATERAL (SELECT t.id FROM workouts t WHERE `+twinMatch+` ORDER BY t.id LIMIT 1) t ON true
-		  WHERE c.user_id = $1 AND c.source = '' AND c.source_bundle = ''
-		    AND c.active_energy_burned IS NULL AND c.total_energy IS NULL
-		    AND c.distance IS NULL AND c.avg_heart_rate IS NULL`,
+		  WHERE c.user_id = $1 AND `+isCarrier,
 		userID)
 	if err != nil {
 		return 0, fmt.Errorf("listing route carriers: %w", err)
@@ -87,14 +89,35 @@ func (db *DB) MergeRouteCarriers(ctx context.Context, userID int) (int, error) {
 	for _, p := range pairs {
 		// The time bounds keep each statement to the chunks of that workout.
 		from, to := p.start.Add(-time.Hour), p.end.Add(time.Hour)
+		stale := false
 		err := pgx.BeginFunc(ctx, db.Pool, func(tx pgx.Tx) error {
+			if err := lockWorkouts(ctx, tx, userID); err != nil {
+				return err
+			}
+			// Since the list was read, the Garmin sync may have added its run to
+			// the carrier, which makes it a workout of its own.
+			var still bool
+			if err := tx.QueryRow(ctx,
+				`SELECT EXISTS (SELECT 1 FROM workouts c WHERE c.id = $1 AND c.user_id = $2 AND `+isCarrier+`)`,
+				p.carrier, userID).Scan(&still); err != nil {
+				return err
+			}
+			if !still {
+				stale = true
+				return nil
+			}
+			_, garminRoute, err := garminSeries(ctx, tx, userID, p.twin)
+			if err != nil {
+				return err
+			}
+			// $6: a route that is Garmin's takes no points; the carrier goes anyway.
 			if _, err := tx.Exec(ctx,
 				`INSERT INTO workout_routes (time, workout_id, user_id, latitude, longitude, altitude, speed, course, horizontal_accuracy, vertical_accuracy)
 				 SELECT time, $2, user_id, latitude, longitude, altitude, speed, course, horizontal_accuracy, vertical_accuracy
 				   FROM workout_routes
-				  WHERE workout_id = $1 AND user_id = $3 AND time BETWEEN $4 AND $5
+				  WHERE workout_id = $1 AND user_id = $3 AND time BETWEEN $4 AND $5 AND NOT $6::boolean
 				 ON CONFLICT DO NOTHING`,
-				p.carrier, p.twin, userID, from, to); err != nil {
+				p.carrier, p.twin, userID, from, to, garminRoute); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx,
@@ -102,13 +125,15 @@ func (db *DB) MergeRouteCarriers(ctx context.Context, userID int) (int, error) {
 				p.carrier, userID, from, to); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `DELETE FROM workouts WHERE id = $1 AND user_id = $2`, p.carrier, userID)
+			_, err = tx.Exec(ctx, `DELETE FROM workouts WHERE id = $1 AND user_id = $2`, p.carrier, userID)
 			return err
 		})
 		if err != nil {
 			return merged, fmt.Errorf("merging route carrier %s: %w", p.carrier, err)
 		}
-		merged++
+		if !stale {
+			merged++
+		}
 	}
 	return merged, nil
 }

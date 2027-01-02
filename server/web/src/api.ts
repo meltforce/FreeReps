@@ -929,6 +929,51 @@ export async function disconnectHevy(): Promise<void> {
   if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
 }
 
+// --- Garmin Integration ---
+
+export interface GarminStatus {
+  configured: boolean;
+  /** YYYY-MM-DD, as entered; Garmin does not report it. */
+  key_expires_on?: string;
+  running?: boolean;
+  /** False until the whole activity history has been worked through once. */
+  backfill_done?: boolean;
+  /** RFC3339 timestamp of the last complete cycle. */
+  last_sync?: string;
+  /** Activities per state. */
+  counts?: Partial<
+    Record<"imported" | "merged" | "skipped" | "pending" | "failed", number>
+  >;
+}
+
+export async function fetchGarminStatus(): Promise<GarminStatus> {
+  const res = await fetch(`${BASE}/garmin/status`);
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+  return res.json();
+}
+
+export async function saveGarminCredentials(apiKey: string, keyExpiresOn: string): Promise<void> {
+  const res = await fetch(`${BASE}/garmin/credentials`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ api_key: apiKey, key_expires_on: keyExpiresOn }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `${res.status}: ${res.statusText}`);
+  }
+}
+
+export async function triggerGarminSync(): Promise<void> {
+  const res = await fetch(`${BASE}/garmin/sync`, { method: "POST" });
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+}
+
+export async function disconnectGarmin(): Promise<void> {
+  const res = await fetch(`${BASE}/garmin/disconnect`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+}
+
 // --- openGym Integration ---
 
 export interface OpenGymStatus {

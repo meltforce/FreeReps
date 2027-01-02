@@ -17,6 +17,7 @@ import (
 	"github.com/claude/freereps/internal/alerts"
 	"github.com/claude/freereps/internal/config"
 	"github.com/claude/freereps/internal/demo"
+	"github.com/claude/freereps/internal/garmin"
 	"github.com/claude/freereps/internal/hevy"
 	"github.com/claude/freereps/internal/ingest/alpha"
 	"github.com/claude/freereps/internal/ingest/health"
@@ -174,6 +175,13 @@ func main() {
 
 	srv.SetOpenGym(openGymSyncer)
 	log.Info("openGym sync started", "interval", cfg.OpenGym.SyncInterval)
+
+	// Start Garmin sync (always runs; no-ops if no users have an API key)
+	garminSyncer := garmin.NewSyncer(garmin.NewClient(), db, cfg.Garmin.SyncInterval, log)
+	go garminSyncer.Run(syncCtx)
+
+	srv.SetGarmin(garminSyncer)
+	log.Info("garmin sync started", "interval", cfg.Garmin.SyncInterval)
 
 	// Start Withings sync (always runs; no-ops if no users have authorized)
 	withingsTokenMgr := withings.NewTokenManager(db)

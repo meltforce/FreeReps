@@ -304,6 +304,20 @@ oura:
 	}
 }
 
+// TestGarminSyncInterval catches an interval the sync's ticker panics on, which
+// would stop the server at startup, and an existing config without the block.
+func TestGarminSyncInterval(t *testing.T) {
+	cfg, err := Load(writeTemp(t, validYAML))
+	if err != nil || cfg.Garmin.SyncInterval != time.Hour {
+		t.Fatalf("without a garmin block: %v, error %v", cfg, err)
+	}
+	for _, v := range []string{"", "0", "0s", "-1h", "soon"} {
+		if _, err := Load(writeTemp(t, validYAML+"\ngarmin:\n  sync_interval: \""+v+"\"\n")); err == nil {
+			t.Errorf("sync_interval %q was accepted", v)
+		}
+	}
+}
+
 // TestIngestTimezoneDefault verifies that a config without an ingest block
 // resolves to Europe/Berlin. The default is load-bearing: the stored Alpha
 // history was written in that zone, and session_date is part of a workout_sets

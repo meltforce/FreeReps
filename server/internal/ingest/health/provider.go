@@ -599,10 +599,16 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 			}
 		}
 
+		// A run the Garmin sync already stored stays the one row; this delivery
+		// only fills a series Garmin did not have (storage/garmin.go).
 		if !twinned {
-			inserted, err := p.db.InsertWorkout(ctx, row)
+			id, garmin, inserted, err := p.db.StoreWorkout(ctx, row)
 			if err != nil {
 				return fmt.Errorf("inserting workout %s: %w", w.ID, err)
+			}
+			workoutID = id
+			if garmin && !carrier {
+				result.SourceCopiesDropped++
 			}
 			if inserted {
 				result.WorkoutsInserted++
@@ -624,7 +630,7 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 					SourceBundle: hr.SourceBundle,
 				}
 			}
-			n, err := p.db.InsertWorkoutHeartRate(ctx, hrRows)
+			n, err := p.db.AddWorkoutHeartRate(ctx, userID, workoutID, hrRows)
 			if err != nil {
 				return fmt.Errorf("inserting workout HR: %w", err)
 			}
@@ -653,7 +659,7 @@ func (p *Provider) processWorkouts(ctx context.Context, workouts []models.Health
 					VerticalAccuracy:   &rp.VerticalAccuracy,
 				}
 			}
-			n, err := p.db.InsertWorkoutRoutes(ctx, routeRows)
+			n, err := p.db.AddWorkoutRoute(ctx, userID, workoutID, routeRows)
 			if err != nil {
 				return fmt.Errorf("inserting workout routes: %w", err)
 			}

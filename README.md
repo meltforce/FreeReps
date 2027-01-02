@@ -3,7 +3,7 @@
 **F**reely hosted **Re**cords, **E**valuation & **P**rocessing **S**erver
 
 A self-hosted server that collects health and training data from Apple Health,
-Oura, Withings, Hevy, openGym and Alpha Progression, stores it persistently, visualizes
+Oura, Withings, Garmin, Hevy, openGym and Alpha Progression, stores it persistently, visualizes
 it through a web dashboard with freely configurable correlations, and exposes it
 as an MCP server for LLMs.
 
@@ -98,6 +98,7 @@ Other apps compute scores but are closed-source, subscription-based, and opaque.
    Oura API v2    ←── OAuth2, 30 min ───┐    ┌──────────────────────────────┐
    Withings API   ←── OAuth2, 30 min ───┼───→│        FreeReps Server       │
    Hevy event feed←── API key, 30 min ──┤    │                              │
+   Garmin runs   ←── API key, hourly ───┤    │                              │
    openGym state  ←── paired, 30 min ───┘    │  Ingest ─→ Storage           │
                                              │            PostgreSQL +      │
                                              │            TimescaleDB       │
@@ -369,6 +370,39 @@ server:
 `FREEREPS_SERVER_BASE_URL` overrides the same value. A path in it is refused at
 startup rather than producing a URI the provider rejects at the end of a flow.
 
+### Garmin
+
+FreeReps reads runs from Garmin Connect over the
+[Personal API](https://connect.garmin.com/app/settings/personalApiToken), which
+is read-only and meant for your own account. The first sync walks the whole
+history and can take hours, because requests are paced and Garmin limits them;
+it resumes where it stopped. After that a sync every hour lists the last seven
+days. Wire format and rules:
+[`server/specs/garmin-api.md`](server/specs/garmin-api.md).
+
+**Data synced:** runs only, from the original FIT file of each: distance, time,
+energy, heart rate, elevation and route. The file itself is stored in the
+database, so later versions can read laps and intervals from it. Health metrics
+and other sports are not imported.
+
+**Duplicates:** a run that overlaps a stored one from another source by at least
+80 % gets no second row. The stored workout gains the route it lacks, and
+Garmin's heart rate if its own is sparse. The same rule applies when the copy
+from Apple Health or Oura arrives later. Edits and deletions made in Garmin
+Connect are not carried over.
+
+#### Garmin Setup
+
+1. **Create a key** on the Personal API page in Garmin Connect and note the
+   expiry date you chose.
+2. **Enter both in FreeReps**: Settings → Garmin. The key is verified against
+   Garmin before it is stored.
+3. **Replace the key before it expires.** Keys cannot be renewed; the alert
+   watcher sends a message 14 days ahead.
+
+The server needs outbound access to `personal.connectapi.garmin.com`. The
+interval is `garmin.sync_interval` in `config.yaml`, default `1h`.
+
 ### Hevy
 
 [Hevy](https://www.hevyapp.com/) is the strength training source. FreeReps polls
@@ -579,6 +613,8 @@ loops, so a syncer that stopped running is covered as well:
 | 9206 / 9207 / 9208 | the Withings, Oura or Hevy sync keeps succeeding without storing a row for 7 days, 48 hours or 14 days |
 | 9209 | the openGym sync failed the configured number of times in a row, including a run with a refused workout |
 | 9210 | the openGym sync keeps succeeding without storing a new or changed workout for 14 days |
+| 9211 | the Garmin sync failed the configured number of times in a row |
+| 9212 | the Garmin API key expires within 14 days or has expired |
 
 Two formats are available, chosen per deployment under Settings → Alerts.
 
@@ -759,6 +795,10 @@ an identity, so a health check needs no credentials.
 | `/api/v1/opengym/pair` | PUT | Redeem a pairing code and store the token and cutoff |
 | `/api/v1/opengym/sync` | POST | Trigger manual openGym sync |
 | `/api/v1/opengym/disconnect` | DELETE | Remove the openGym connection |
+| `/api/v1/garmin/status` | GET | Garmin connection status, key expiry and activity counts |
+| `/api/v1/garmin/credentials` | PUT | Save the Garmin API key and its expiry date |
+| `/api/v1/garmin/sync` | POST | Trigger manual Garmin sync |
+| `/api/v1/garmin/disconnect` | DELETE | Remove the Garmin API key |
 | `/api/v1/alerts` | GET/PUT | Alert channel configuration and per-condition state |
 | `/api/v1/alerts/test` | POST | Post a test message on `monitor_id` 9200 |
 | `/api/v1/stats` | GET | Row counts and coverage per source |

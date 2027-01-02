@@ -5,6 +5,7 @@ import PageHeader from "../components/PageHeader";
 import AccountTab from "../components/settings/AccountTab";
 import AlertsTab from "../components/settings/AlertsTab";
 import FrontPageTab from "../components/settings/FrontPageTab";
+import GarminTab from "../components/settings/GarminTab";
 import HevyTab from "../components/settings/HevyTab";
 import IdentityTab from "../components/settings/IdentityTab";
 import ImportTab from "../components/settings/ImportTab";
@@ -16,8 +17,8 @@ import UsersTab from "../components/settings/UsersTab";
 import WithingsTab from "../components/settings/WithingsTab";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 
-/* Hevy, openGym and Import are absent from the design's five-tab rail, but all
-   three drive working integrations, so they stay rather than being dropped along
+/* Garmin, Hevy, openGym and Import are absent from the design's five-tab rail, but
+   all four drive working integrations, so they stay rather than being dropped along
    with the old layout. */
 const TABS = [
   { id: "identity", label: "Identity", render: () => <IdentityTab /> },
@@ -26,6 +27,7 @@ const TABS = [
   { id: "sources", label: "Sources", render: () => <SourcesTab /> },
   { id: "oura", label: "Oura", render: () => <OuraTab /> },
   { id: "withings", label: "Withings", render: () => <WithingsTab /> },
+  { id: "garmin", label: "Garmin", render: () => <GarminTab /> },
   { id: "hevy", label: "Hevy", render: () => <HevyTab /> },
   { id: "opengym", label: "openGym", render: () => <OpenGymTab /> },
   { id: "front-page", label: "Front page", render: () => <FrontPageTab /> },
