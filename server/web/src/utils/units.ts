@@ -134,17 +134,54 @@ export function workoutElevation(metres: number, prefs: UnitPreferences) {
   };
 }
 
-/** Total time over total distance, independent of the sampled speed series. */
-export function runningPace(
-  workout: { Name: string; DurationSec: number; Distance: number | null; DistanceUnits: string },
+interface Moved {
+  Name: string;
+  DurationSec: number;
+  Distance: number | null;
+  DistanceUnits: string;
+}
+
+const M_PER_ROWING_SPLIT = 500;
+
+/**
+ * Average pace or speed in the form its workout type is read in, from total
+ * time over total distance and independent of the sampled speed series. Running
+ * and walking follow the distance setting, swimming the swimming setting,
+ * cycling the speed setting. Rowing is always per 500 m, whatever the distance
+ * setting: rowing machines show no other split. Other types have none.
+ */
+export function workoutPace(
+  workout: Moved,
   prefs: UnitPreferences,
-): { value: string; unit: string } | null {
-  if (!/^(?:(?:indoor|outdoor|trail) )?(?:run|running|laufen)$/i.test(workout.Name)) return null;
+): { label: string; value: string; unit: string } | null {
   const km = distanceKm(workout.Distance, workout.DistanceUnits);
   if (km == null || km <= 0 || !Number.isFinite(km)) return null;
-  const distance = prefs.distance === "mi" ? km / KM_PER_MI : km;
-  const seconds = Math.round(workout.DurationSec / distance);
+  const seconds = workout.DurationSec;
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  const value = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return { value, unit: `min/${prefs.distance}` };
+  const metres = km * 1000;
+
+  const per = (length: number, unit: string) => {
+    const s = Math.round((seconds / metres) * length);
+    if (s <= 0) return null;
+    return {
+      label: "Avg pace",
+      value: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
+      unit: `min/${unit}`,
+    };
+  };
+
+  if (/^(?:(?:indoor|outdoor|trail) )?(?:run|running|laufen|walk|walking)$/i.test(workout.Name)) {
+    return per(prefs.distance === "mi" ? KM_PER_MI * 1000 : 1000, prefs.distance);
+  }
+  if (isSwim(workout)) {
+    return per(prefs.swimming === "yd" ? 100 * M_PER_YD : 100, `100 ${prefs.swimming}`);
+  }
+  if (/^(?:(?:indoor|outdoor) )?rowing$/i.test(workout.Name)) {
+    return per(M_PER_ROWING_SPLIT, "500 m");
+  }
+  if (/^(?:(?:indoor|outdoor) )?cycling$/i.test(workout.Name)) {
+    const { unit, multiplier } = displayUnit("cycling_speed", "m/s", 1, prefs);
+    return { label: "Avg speed", value: formatNumber((metres / seconds) * multiplier, 1), unit };
+  }
+  return null;
 }

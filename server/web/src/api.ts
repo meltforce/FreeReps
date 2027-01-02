@@ -503,7 +503,16 @@ export interface HeartRateSample {
   BPM: number;
 }
 
+/** Averages over a run. A figure nothing recorded is absent. */
+export interface RunningForm {
+  Power?: number;
+  StrideLength?: number;
+  GroundContactTime?: number;
+  VerticalOscillation?: number;
+}
+
 export interface WorkoutDetail extends Workout {
+  RunningForm?: RunningForm;
   HeartRateData: WorkoutHR[] | null;
   /** Every reading, for the chart. Absent where only the minutes are usable. */
   HeartRateSamples?: HeartRateSample[];

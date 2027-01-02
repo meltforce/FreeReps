@@ -15,7 +15,7 @@ import {
   formatDuration,
   formatNumber,
 } from "../utils/format";
-import { runningPace, workoutDistance, workoutElevation } from "../utils/units";
+import { workoutPace, workoutDistance, workoutElevation } from "../utils/units";
 
 export default function WorkoutDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -86,11 +86,17 @@ export default function WorkoutDetailPage() {
   }
   const distance = w.Distance ? workoutDistance(w, units) : null;
   if (distance) stats.push({ label: "Distance", ...distance });
-  const pace = runningPace(w, units);
-  if (pace) stats.push({ label: "Avg pace", ...pace });
+  const pace = workoutPace(w, units);
+  if (pace) stats.push(pace);
   if (w.ElevationUp != null && w.ElevationUp > 0) {
     stats.push({ label: "Elevation", ...workoutElevation(w.ElevationUp, units) });
   }
+
+  const form = w.RunningForm;
+  if (form?.Power != null) stats.push({ label: "Avg power", value: formatNumber(form.Power, 0), unit: "W" });
+  if (form?.StrideLength != null) stats.push({ label: "Stride length", value: formatNumber(form.StrideLength, 2), unit: "m" });
+  if (form?.GroundContactTime != null) stats.push({ label: "Ground contact", value: formatNumber(form.GroundContactTime, 0), unit: "ms" });
+  if (form?.VerticalOscillation != null) stats.push({ label: "Vertical osc.", value: formatNumber(form.VerticalOscillation, 1), unit: "cm" });
 
   // Seven figures (a run with heart rate and elevation) do not fit one row at
   // 44px. Four columns split them 4 + 3, and the last figure takes the cells
