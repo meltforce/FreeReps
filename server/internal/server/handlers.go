@@ -375,6 +375,12 @@ func (s *Server) handleGetWorkout(w http.ResponseWriter, r *http.Request) {
 		writeWorkoutError(w, err)
 		return
 	}
+	if detail.Name == "Running" {
+		if detail.RunningForm, err = s.db.WorkoutRunningForm(r.Context(), workoutID, uid); err != nil {
+			writeWorkoutError(w, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, detail)
 }
 

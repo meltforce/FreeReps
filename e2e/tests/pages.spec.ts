@@ -68,6 +68,21 @@ test("a workout carries its individual heart rate readings", async ({ request })
   expect(detail.HeartRateSamples.length).toBeGreaterThan(detail.DurationSec / 6);
 });
 
+// Catches the running figures missing from a run, shown for another type, or
+// pace missing from a type other than running.
+test("a run shows its form and a walk its pace", async ({ page, request }) => {
+  const list: { ID: string; Name: string }[] = await (await request.get("/api/v1/workouts?start=2000-01-01")).json();
+  const figure = (label: string) => page.getByRole("main").getByText(label, { exact: true }).locator("..");
+  await page.goto(`/workouts/${list.find(w => w.Name === "Running")!.ID}`);
+  await expect(figure("Avg power")).toHaveText(/2\d\d\s*W/);
+  await expect(figure("Stride length")).toHaveText(/1\.0\d\s*m/);
+  await expect(figure("Ground contact")).toHaveText(/2\d\d\s*ms/);
+  await expect(figure("Vertical osc.")).toHaveText(/[89]\.\d\s*cm/);
+  await page.goto(`/workouts/${list.find(w => w.Name === "Walking")!.ID}`);
+  await expect(figure("Avg pace")).toHaveText(/\d+:\d\d\s*min\/km/);
+  await expect(figure("Avg power")).toHaveCount(0);
+});
+
 // Catches the chart drawing the minutes although readings are there, or
 // drawing nothing for a workout that has only minutes. The values are invented.
 for (const withSamples of [true, false]) {
@@ -84,9 +99,10 @@ for (const withSamples of [true, false]) {
   });
 }
 
-// Catches zooming that enlarges the averages without loading detail, or a
-// surge the axis cuts off, or a double click that leaves the detail of the zoomed range behind. An invented
-// steady hour holds one surge of 20 seconds, which a minute averages away.
+// Catches zooming that enlarges the averages without loading detail, a surge
+// the axis cuts off, or a double click that leaves the detail of the zoomed
+// range behind. An invented steady hour holds one surge of 20 seconds, which a
+// minute averages away.
 test("zooming into the heart rate chart shows more detail", async ({ page }) => {
   const at = (s: number) => new Date(Date.UTC(2026, 0, 1, 10, 0, s)).toISOString();
   await page.route("**/api/v1/workouts/example", route => route.fulfill({ json: {
@@ -97,6 +113,8 @@ test("zooming into the heart rate chart shows more detail", async ({ page }) => 
   await page.goto("/workouts/example");
   const plot = page.locator(".u-over");
   const value = page.locator(".u-legend .u-series").last().locator(".u-value");
+  // The chart is rebuilt when the zone edges arrive after the workout.
+  await page.waitForLoadState("networkidle");
   await plot.scrollIntoViewIfNeeded();
   const box = (await plot.boundingBox())!;
   const y = box.y + box.height / 2;

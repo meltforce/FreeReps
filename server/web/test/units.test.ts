@@ -11,7 +11,7 @@ import {
   formatTick,
   formatWeight,
   workoutDistance,
-  runningPace,
+  workoutPace,
   workoutElevation,
   type UnitPreferences,
 } from "../src/utils/units.ts";
@@ -103,14 +103,28 @@ test("elevation and speed follow independent preferences", () => {
 });
 
 // Pace must round before splitting minutes and seconds and never divide by zero.
-test("running pace uses total duration and distance in the user's unit", () => {
+test("pace uses total duration and distance in the user's unit", () => {
   const run = { Name: "Running", DurationSec: 600, Distance: 1609.344, DistanceUnits: "m" };
-  assert.deepEqual(runningPace(run, US), { value: "10:00", unit: "min/mi" });
-  assert.deepEqual(runningPace(run, DEFAULT_UNITS), { value: "6:13", unit: "min/km" });
-  assert.equal(runningPace({ ...run, DurationSec: 599.8 }, US)?.value, "10:00");
-  assert.equal(runningPace({ ...run, Name: "Cycling" }, US), null);
-  for (const Distance of [null, 0, -1, Infinity]) assert.equal(runningPace({ ...run, Distance }, US), null);
-  for (const DurationSec of [0, -1, NaN]) assert.equal(runningPace({ ...run, DurationSec }, US), null);
+  assert.deepEqual(workoutPace(run, US), { label: "Avg pace", value: "10:00", unit: "min/mi" });
+  assert.deepEqual(workoutPace(run, DEFAULT_UNITS), { label: "Avg pace", value: "6:13", unit: "min/km" });
+  assert.equal(workoutPace({ ...run, DurationSec: 599.8 }, US)?.value, "10:00");
+  assert.equal(workoutPace({ ...run, Name: "Yoga" }, US), null);
+  for (const Distance of [null, 0, -1, Infinity]) assert.equal(workoutPace({ ...run, Distance }, US), null);
+  for (const DurationSec of [0, -1, NaN]) assert.equal(workoutPace({ ...run, DurationSec }, US), null);
+});
+
+// Catches a type shown in another type's form, or a setting that reaches the
+// wrong one: 25 min/km for a swim looks like a number and means nothing.
+test("pace and speed take the form of the workout type", () => {
+  const w = (Name: string, DurationSec: number, Distance: number) => ({ Name, DurationSec, Distance, DistanceUnits: "m" });
+  const text = (x: ReturnType<typeof workoutPace>) => x && `${x.label} ${x.value} ${x.unit}`;
+  assert.equal(text(workoutPace(w("Walking", 720, 1000), DEFAULT_UNITS)), "Avg pace 12:00 min/km");
+  assert.equal(text(workoutPace(w("Walking", 1200, 1609.344), US)), "Avg pace 20:00 min/mi");
+  assert.equal(text(workoutPace(w("Swimming", 1500, 1000), DEFAULT_UNITS)), "Avg pace 2:30 min/100 m");
+  assert.equal(text(workoutPace(w("Swimming", 1200, 914.4), US)), "Avg pace 2:00 min/100 yd");
+  assert.equal(text(workoutPace(w("Rowing", 1200, 5000), US)), "Avg pace 2:00 min/500 m");
+  assert.equal(text(workoutPace(w("Cycling", 3600, 30000), { ...DEFAULT_UNITS, speed: "km/h" })), "Avg speed 30.0 km/h");
+  assert.equal(text(workoutPace(w("Cycling", 3600, 32186.88), US)), "Avg speed 20.0 mph");
 });
 
 // An offset applied to a delta produces a plausible but false temperature spike.

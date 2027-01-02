@@ -71,6 +71,7 @@ func Seed(ctx context.Context, db *storage.DB, log *slog.Logger) error {
 		}
 	}
 	minutes, samples := splitWorkoutHR(workouts, workoutHR)
+	samples = append(samples, generateRunningForm(workouts)...)
 	for i := 0; i < len(samples); i += metricBatchSize {
 		if _, err := db.InsertHealthMetrics(ctx, samples[i:min(i+metricBatchSize, len(samples))]); err != nil {
 			return fmt.Errorf("demo: insert workout HR samples: %w", err)
@@ -567,6 +568,35 @@ func splitWorkoutHR(workouts []models.WorkoutRow, readings []models.WorkoutHRRow
 		m.MaxBPM = floatPtr(math.Max(*m.MaxBPM, bpm))
 	}
 	return minutes, samples
+}
+
+// generateRunningForm creates the running metrics a watch records during a run,
+// in the units the iOS app sends. They vary by a fixed wave rather than by rng,
+// which would shift every value generated after them.
+func generateRunningForm(workouts []models.WorkoutRow) []models.HealthMetricRow {
+	var rows []models.HealthMetricRow
+	for _, w := range workouts {
+		if w.Name != "Running" {
+			continue
+		}
+		for t := w.StartTime; t.Before(w.EndTime); t = t.Add(10 * time.Second) {
+			wave := math.Sin(t.Sub(w.StartTime).Minutes())
+			for _, m := range []struct {
+				name, unit string
+				value      float64
+			}{
+				{"running_power", "W", 240 + 15*wave},
+				{"running_stride_length", "m", 1.05 + 0.05*wave},
+				{"running_ground_contact_time", "ms", 255 - 8*wave},
+				{"running_vertical_oscillation", "cm", 9 + 0.4*wave},
+			} {
+				rows = append(rows, models.HealthMetricRow{
+					Time: t, UserID: w.UserID, MetricName: m.name, Source: w.Source, Units: m.unit, Qty: floatPtr(m.value),
+				})
+			}
+		}
+	}
+	return rows
 }
 
 // generateActivitySummaries creates daily activity ring data.

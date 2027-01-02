@@ -46,18 +46,9 @@ func (db *DB) WorkoutHeartRateSamples(ctx context.Context, workoutID uuid.UUID, 
 	if len(stored) == 0 {
 		return nil, nil
 	}
-	// The workout is read first and its times are passed as parameters, so that
-	// the planner opens only the chunks of health_metrics the workout lies in.
-	var source, bundle string
-	var start, end time.Time
-	if err := db.Pool.QueryRow(ctx,
-		`SELECT source, source_bundle, start_time, end_time FROM workouts WHERE id = $1 AND user_id = $2`,
-		workoutID, userID).Scan(&source, &bundle, &start, &end); err != nil {
-		return nil, fmt.Errorf("reading workout for its heart rate samples: %w", err)
-	}
-	sources := []string{source}
-	if bundle != "" && source != "" {
-		sources = append(sources, "")
+	sources, start, end, err := db.workoutSampleWindow(ctx, workoutID, userID)
+	if err != nil {
+		return nil, err
 	}
 
 	rows, err := db.Pool.Query(ctx,
@@ -75,7 +66,6 @@ func (db *DB) WorkoutHeartRateSamples(ctx context.Context, workoutID uuid.UUID, 
 
 	type recording struct{ source, client, bundle string }
 	series := map[recording][]HeartRateSample{}
-	var best recording
 	for rows.Next() {
 		var r recording
 		var s HeartRateSample
@@ -83,9 +73,6 @@ func (db *DB) WorkoutHeartRateSamples(ctx context.Context, workoutID uuid.UUID, 
 			return nil, fmt.Errorf("scanning workout heart rate sample: %w", err)
 		}
 		series[r] = append(series[r], s)
-		if len(series[r]) > len(series[best]) {
-			best = r
-		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading workout heart rate samples: %w", err)
@@ -94,22 +81,105 @@ func (db *DB) WorkoutHeartRateSamples(ctx context.Context, workoutID uuid.UUID, 
 	// Minutes are counted on both sides, because workout_heart_rate may hold
 	// more than one row for a minute.
 	minute := func(t time.Time) int { return int(t.Sub(start) / time.Minute) }
-	samples := series[best]
-	covered, want := map[int]bool{}, map[int]bool{}
-	for _, s := range samples {
-		covered[minute(s.Time)] = true
-	}
-	both := 0
+	want := map[int]bool{}
 	for _, r := range stored {
-		m := minute(r.Time)
-		if !want[m] && covered[m] {
-			both++
-		}
-		want[m] = true
+		want[minute(r.Time)] = true
 	}
-	if len(samples) < minSamplesPerMinute*len(want) ||
-		float64(both) < minSampleCoverage*float64(len(want)) {
+	usable := func(samples []HeartRateSample) bool {
+		covered := map[int]bool{}
+		for _, s := range samples {
+			if m := minute(s.Time); want[m] {
+				covered[m] = true
+			}
+		}
+		return len(samples) >= minSamplesPerMinute*len(want) &&
+			float64(len(covered)) >= minSampleCoverage*float64(len(want))
+	}
+	// Checked per recording: earbuds worn for half of a workout may hold more
+	// readings than the watch that recorded all of it.
+	var best []HeartRateSample
+	for _, samples := range series {
+		if len(samples) > len(best) && usable(samples) {
+			best = samples
+		}
+	}
+	return best, nil
+}
+
+// workoutSampleWindow returns where a workout's samples lie in health_metrics:
+// the sources that may have recorded them and the workout's times. Callers pass
+// the times as parameters, so that the planner opens only the chunks the
+// workout lies in.
+func (db *DB) workoutSampleWindow(ctx context.Context, workoutID uuid.UUID, userID int) (sources []string, start, end time.Time, err error) {
+	var source, bundle string
+	if err = db.Pool.QueryRow(ctx,
+		`SELECT source, source_bundle, start_time, end_time FROM workouts WHERE id = $1 AND user_id = $2`,
+		workoutID, userID).Scan(&source, &bundle, &start, &end); err != nil {
+		return nil, start, end, fmt.Errorf("reading the sample window of a workout: %w", err)
+	}
+	sources = []string{source}
+	if bundle != "" && source != "" {
+		sources = append(sources, "")
+	}
+	return sources, start, end, nil
+}
+
+// RunningForm holds averages over a run. A figure nothing recorded is nil.
+type RunningForm struct {
+	Power               *float64 `json:",omitempty"` // W
+	StrideLength        *float64 `json:",omitempty"` // m
+	GroundContactTime   *float64 `json:",omitempty"` // ms
+	VerticalOscillation *float64 `json:",omitempty"` // cm
+}
+
+// WorkoutRunningForm averages the running metrics recorded during a workout,
+// nil when there are none.
+//
+// Each figure comes from one recording, the one with the most samples: a watch
+// and a foot pod disagree on ground contact by more than a training block
+// changes it. Samples in a unit other than the one the field is named for are
+// left out, because these metrics have no canonical unit at ingest.
+func (db *DB) WorkoutRunningForm(ctx context.Context, workoutID uuid.UUID, userID int) (*RunningForm, error) {
+	sources, start, end, err := db.workoutSampleWindow(ctx, workoutID, userID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Pool.Query(ctx,
+		`SELECT DISTINCT ON (metric_name) metric_name, AVG(qty)
+		 FROM health_metrics
+		 WHERE user_id = $1 AND source = ANY($2) AND time >= $3 AND time < $4 AND qty > 0
+		   AND metric_name IN ('running_power', 'running_stride_length',
+		                       'running_ground_contact_time', 'running_vertical_oscillation')
+		   AND (metric_name, units) IN (('running_power', 'W'), ('running_stride_length', 'm'),
+		                                ('running_ground_contact_time', 'ms'), ('running_vertical_oscillation', 'cm'))
+		 GROUP BY metric_name, source, client, source_bundle
+		 ORDER BY metric_name, COUNT(*) DESC, source, client, source_bundle`,
+		userID, sources, start, end)
+	if err != nil {
+		return nil, fmt.Errorf("querying running form: %w", err)
+	}
+	defer rows.Close()
+
+	var form RunningForm
+	fields := map[string]**float64{
+		"running_power":                &form.Power,
+		"running_stride_length":        &form.StrideLength,
+		"running_ground_contact_time":  &form.GroundContactTime,
+		"running_vertical_oscillation": &form.VerticalOscillation,
+	}
+	for rows.Next() {
+		var name string
+		var avg float64
+		if err := rows.Scan(&name, &avg); err != nil {
+			return nil, fmt.Errorf("scanning running form: %w", err)
+		}
+		*fields[name] = &avg
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading running form: %w", err)
+	}
+	if form == (RunningForm{}) {
 		return nil, nil
 	}
-	return samples, nil
+	return &form, nil
 }

@@ -311,7 +311,9 @@ type WorkoutDetail struct {
 	// only the minutes are usable, and filled by the detail endpoint alone
 	// (WorkoutHeartRateSamples).
 	HeartRateSamples []HeartRateSample `json:",omitempty"`
-	RouteData        []models.WorkoutRouteRow
+	// RunningForm is filled by the detail endpoint alone, for runs.
+	RunningForm *RunningForm `json:",omitempty"`
+	RouteData   []models.WorkoutRouteRow
 }
 
 // QueryWorkouts retrieves workouts in a time range, optionally filtered by type name.
