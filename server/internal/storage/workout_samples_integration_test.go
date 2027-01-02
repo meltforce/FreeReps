@@ -95,3 +95,29 @@ func TestWorkoutHeartRateSamples(t *testing.T) {
 		})
 	}
 }
+
+// TestWorkoutHeartRateSamplesCoverTheMinutes catches coverage compared by
+// count: as many minutes of readings in another half of the workout would
+// replace the half the chart already shows.
+func TestWorkoutHeartRateSamplesCoverTheMinutes(t *testing.T) {
+	db := hrTestDB(t)
+	ctx := context.Background()
+	start := time.Date(2026, 9, 21, 10, 0, 0, 0, time.UTC)
+	id := hrWorkout(t, db, start, start.Add(20*time.Minute))
+	var minutes []models.WorkoutHRRow
+	var rows []models.HealthMetricRow
+	for i := range 10 {
+		minutes = append(minutes, models.WorkoutHRRow{Time: start.Add(time.Duration(i) * time.Minute)})
+	}
+	for at := 10 * time.Minute; at < 20*time.Minute; at += 5 * time.Second {
+		rows = append(rows, hrSample(start.Add(at), "Oura", 150))
+	}
+	insert(t, db, rows)
+	got, err := db.WorkoutHeartRateSamples(ctx, id, hrTestUser, minutes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != nil {
+		t.Errorf("got %d samples that cover none of the stored minutes, want none", len(got))
+	}
+}

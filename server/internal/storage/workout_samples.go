@@ -99,11 +99,16 @@ func (db *DB) WorkoutHeartRateSamples(ctx context.Context, workoutID uuid.UUID, 
 	for _, s := range samples {
 		covered[minute(s.Time)] = true
 	}
+	both := 0
 	for _, r := range stored {
-		want[minute(r.Time)] = true
+		m := minute(r.Time)
+		if !want[m] && covered[m] {
+			both++
+		}
+		want[m] = true
 	}
 	if len(samples) < minSamplesPerMinute*len(want) ||
-		float64(len(covered)) < minSampleCoverage*float64(len(want)) {
+		float64(both) < minSampleCoverage*float64(len(want)) {
 		return nil, nil
 	}
 	return samples, nil

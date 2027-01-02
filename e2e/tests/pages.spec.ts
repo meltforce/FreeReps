@@ -85,7 +85,7 @@ for (const withSamples of [true, false]) {
 }
 
 // Catches zooming that enlarges the averages without loading detail, or a
-// double click that leaves the detail of the zoomed range behind. An invented
+// surge the axis cuts off, or a double click that leaves the detail of the zoomed range behind. An invented
 // steady hour holds one surge of 20 seconds, which a minute averages away.
 test("zooming into the heart rate chart shows more detail", async ({ page }) => {
   const at = (s: number) => new Date(Date.UTC(2026, 0, 1, 10, 0, s)).toISOString();
@@ -115,6 +115,13 @@ test("zooming into the heart rate chart shows more detail", async ({ page }) => 
   await page.mouse.move(box.x + box.width * 0.55, y, { steps: 5 });
   await page.mouse.up();
   await expect.poll(peak).toBe(180);
+  // The y range has to follow as well, or the surge is cut off at the top.
+  let top = Infinity;
+  for (let i = 40; i < 60; i++) {
+    await page.mouse.move(box.x + (box.width * i) / 100, y);
+    top = Math.min(top, (await page.locator(".u-cursor-pt").boundingBox())?.y ?? Infinity);
+  }
+  expect(top).toBeGreaterThan(box.y);
   await plot.dblclick();
   await expect.poll(peak).toBeLessThan(160);
 });
