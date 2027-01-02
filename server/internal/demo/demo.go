@@ -70,7 +70,13 @@ func Seed(ctx context.Context, db *storage.DB, log *slog.Logger) error {
 			return fmt.Errorf("demo: insert workout: %w", err)
 		}
 	}
-	hrInserted, err := db.InsertWorkoutHeartRate(ctx, workoutHR)
+	minutes, samples := splitWorkoutHR(workouts, workoutHR)
+	for i := 0; i < len(samples); i += metricBatchSize {
+		if _, err := db.InsertHealthMetrics(ctx, samples[i:min(i+metricBatchSize, len(samples))]); err != nil {
+			return fmt.Errorf("demo: insert workout HR samples: %w", err)
+		}
+	}
+	hrInserted, err := db.InsertWorkoutHeartRate(ctx, minutes)
 	if err != nil {
 		return fmt.Errorf("demo: insert workout HR: %w", err)
 	}
@@ -525,6 +531,42 @@ func generateWorkouts(rng *rand.Rand, start, end time.Time) ([]models.WorkoutRow
 	}
 
 	return workouts, hrRows
+}
+
+// splitWorkoutHR turns the generated 5-second readings into what the iOS app
+// delivers: one row per minute of the workout, and every reading as a
+// heart_rate metric.
+func splitWorkoutHR(workouts []models.WorkoutRow, readings []models.WorkoutHRRow) ([]models.WorkoutHRRow, []models.HealthMetricRow) {
+	recorded := make(map[uuid.UUID]models.WorkoutRow, len(workouts))
+	for _, w := range workouts {
+		recorded[w.ID] = w
+	}
+	var minutes []models.WorkoutHRRow
+	samples := make([]models.HealthMetricRow, 0, len(readings))
+	var sum, count float64
+	for _, r := range readings {
+		samples = append(samples, models.HealthMetricRow{
+			Time: r.Time, UserID: r.UserID, MetricName: "heart_rate",
+			Source: recorded[r.WorkoutID].Source, Units: "bpm", Qty: r.AvgBPM,
+		})
+		bpm := *r.AvgBPM
+		start := recorded[r.WorkoutID].StartTime
+		at := start.Add(r.Time.Sub(start).Truncate(time.Minute))
+		if n := len(minutes); n == 0 || minutes[n-1].WorkoutID != r.WorkoutID || !minutes[n-1].Time.Equal(at) {
+			sum, count = 0, 0
+			minutes = append(minutes, models.WorkoutHRRow{
+				Time: at, WorkoutID: r.WorkoutID, UserID: r.UserID, Source: r.Source,
+				MinBPM: floatPtr(bpm), MaxBPM: floatPtr(bpm),
+			})
+		}
+		m := &minutes[len(minutes)-1]
+		sum += bpm
+		count++
+		m.AvgBPM = floatPtr(sum / count)
+		m.MinBPM = floatPtr(math.Min(*m.MinBPM, bpm))
+		m.MaxBPM = floatPtr(math.Max(*m.MaxBPM, bpm))
+	}
+	return minutes, samples
 }
 
 // generateActivitySummaries creates daily activity ring data.

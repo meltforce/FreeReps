@@ -370,6 +370,11 @@ func (s *Server) handleGetWorkout(w http.ResponseWriter, r *http.Request) {
 		writeWorkoutError(w, err)
 		return
 	}
+	detail.HeartRateSamples, err = s.db.WorkoutHeartRateSamples(r.Context(), workoutID, uid, detail.HeartRateData)
+	if err != nil {
+		writeWorkoutError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, detail)
 }
 
