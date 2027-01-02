@@ -307,7 +307,11 @@ type WorkoutDetail struct {
 	models.WorkoutRow
 	session       *SetSessionInfo
 	HeartRateData []models.WorkoutHRRow
-	RouteData     []models.WorkoutRouteRow
+	// HeartRateSamples are the individual readings, for the chart. Empty where
+	// only the minutes are usable, and filled by the detail endpoint alone
+	// (WorkoutHeartRateSamples).
+	HeartRateSamples []HeartRateSample `json:",omitempty"`
+	RouteData        []models.WorkoutRouteRow
 }
 
 // QueryWorkouts retrieves workouts in a time range, optionally filtered by type name.

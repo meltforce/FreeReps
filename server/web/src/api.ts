@@ -498,8 +498,15 @@ export interface WorkoutRoute {
   Speed: number | null;
 }
 
+export interface HeartRateSample {
+  Time: string;
+  BPM: number;
+}
+
 export interface WorkoutDetail extends Workout {
   HeartRateData: WorkoutHR[] | null;
+  /** Every reading, for the chart. Absent where only the minutes are usable. */
+  HeartRateSamples?: HeartRateSample[];
   RouteData: WorkoutRoute[] | null;
 }
 

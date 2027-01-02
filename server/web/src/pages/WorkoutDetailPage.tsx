@@ -173,7 +173,7 @@ export default function WorkoutDetailPage() {
           alphaSessionName={w.alpha_session_name}
         />
 
-        {hasHR ? <HRTimelineChart hrData={w.HeartRateData!} zoneEdges={zoneEdges} /> : null}
+        {hasHR ? <HRTimelineChart hrData={w.HeartRateData!} samples={w.HeartRateSamples} zoneEdges={zoneEdges} /> : null}
         {hasHR ? <HRZoneBars hrData={w.HeartRateData!} zoneEdges={zoneEdges} /> : null}
 
         {/* Hidden for indoor or zero-distance workouts: there is no track. */}

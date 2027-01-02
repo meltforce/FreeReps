@@ -318,3 +318,28 @@ func TestNutritionHasGaps(t *testing.T) {
 		t.Errorf("%d full days, %d with calories alone, %d of %d with an entry", full, partial, len(perDay), daysBack)
 	}
 }
+
+// TestSplitWorkoutHR catches demo workouts whose minutes do not average the
+// readings beside them, or whose readings are missing from heart_rate: the
+// preview would then show another chart than an instance fed by the iOS app.
+func TestSplitWorkoutHR(t *testing.T) {
+	end := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	workouts, readings := generateWorkouts(rand.New(rand.NewSource(randSeed)), end.AddDate(0, 0, -daysBack), end)
+	minutes, samples := splitWorkoutHR(workouts, readings)
+	if len(samples) != len(readings) {
+		t.Fatalf("%d samples from %d readings", len(samples), len(readings))
+	}
+	var sum float64
+	for i, r := range readings[:12] {
+		sum += *r.AvgBPM
+		if s := samples[i]; s.MetricName != "heart_rate" || !s.Time.Equal(r.Time) || *s.Qty != *r.AvgBPM || s.Source != workouts[0].Source {
+			t.Fatalf("sample %d = %+v, want the reading %+v", i, s, r)
+		}
+	}
+	if got := *minutes[0].AvgBPM; got < sum/12-1e-9 || got > sum/12+1e-9 {
+		t.Errorf("first minute averages %v, want %v", got, sum/12)
+	}
+	if !minutes[0].Time.Equal(workouts[0].StartTime) || !minutes[1].Time.Equal(workouts[0].StartTime.Add(time.Minute)) {
+		t.Errorf("minutes start at %v and %v, want the workout's start and a minute later", minutes[0].Time, minutes[1].Time)
+	}
+}

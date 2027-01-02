@@ -58,6 +58,67 @@ test("a recorded workout opens by URL", async ({ page, request }) => {
   await page.waitForLoadState("networkidle");
 });
 
+// Catches the detail endpoint no longer returning the readings beside the
+// minutes, which puts the chart back to one point per minute.
+test("a workout carries its individual heart rate readings", async ({ request }) => {
+  const list = await (await request.get("/api/v1/workouts?start=2000-01-01")).json();
+  const run = list.find((w: { Name: string }) => w.Name === "Running");
+  const detail = await (await request.get(`/api/v1/workouts/${run.ID}`)).json();
+  // The demo run is recorded every 5 seconds.
+  expect(detail.HeartRateSamples.length).toBeGreaterThan(detail.DurationSec / 6);
+});
+
+// Catches the chart drawing the minutes although readings are there, or
+// drawing nothing for a workout that has only minutes. The values are invented.
+for (const withSamples of [true, false]) {
+  test(`the heart rate chart draws ${withSamples ? "the readings" : "the minutes without readings"}`, async ({ page }) => {
+    const at = (s: number) => new Date(Date.UTC(2026, 0, 1, 10, 0, s)).toISOString();
+    await page.route("**/api/v1/workouts/example", route => route.fulfill({ json: {
+      ID: "example", Name: "Running", StartTime: at(0), DurationSec: 600,
+      HeartRateData: Array.from({ length: 10 }, (_, i) => ({ Time: at(i * 60), MinBPM: 100, AvgBPM: 120, MaxBPM: 160 })),
+      HeartRateSamples: withSamples ? Array.from({ length: 120 }, (_, i) => ({ Time: at(i * 5), BPM: 155 })) : undefined,
+    } }));
+    await page.goto("/workouts/example");
+    await page.locator(".u-over").hover();
+    await expect(page.locator(".u-legend .u-series").last().locator(".u-value")).toHaveText(withSamples ? "155" : "120");
+  });
+}
+
+// Catches zooming that enlarges the averages without loading detail, or a
+// double click that leaves the detail of the zoomed range behind. An invented
+// steady hour holds one surge of 20 seconds, which a minute averages away.
+test("zooming into the heart rate chart shows more detail", async ({ page }) => {
+  const at = (s: number) => new Date(Date.UTC(2026, 0, 1, 10, 0, s)).toISOString();
+  await page.route("**/api/v1/workouts/example", route => route.fulfill({ json: {
+    ID: "example", Name: "Running", StartTime: at(0), DurationSec: 3600,
+    HeartRateData: Array.from({ length: 60 }, (_, i) => ({ Time: at(i * 60), MinBPM: 140, AvgBPM: 140, MaxBPM: 180 })),
+    HeartRateSamples: Array.from({ length: 720 }, (_, i) => ({ Time: at(i * 5), BPM: i >= 360 && i < 364 ? 180 : 140 })),
+  } }));
+  await page.goto("/workouts/example");
+  const plot = page.locator(".u-over");
+  const value = page.locator(".u-legend .u-series").last().locator(".u-value");
+  await plot.scrollIntoViewIfNeeded();
+  const box = (await plot.boundingBox())!;
+  const y = box.y + box.height / 2;
+  // The highest value the legend shows while the pointer crosses the chart.
+  const peak = async () => {
+    let highest = 0;
+    for (let i = 1; i < 100; i++) {
+      await page.mouse.move(box.x + (box.width * i) / 100, y);
+      highest = Math.max(highest, Number(await value.textContent()) || 0);
+    }
+    return highest;
+  };
+  expect(await peak()).toBeLessThan(160);
+  await page.mouse.move(box.x + box.width * 0.45, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.55, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(peak).toBe(180);
+  await plot.dblclick();
+  await expect.poll(peak).toBeLessThan(160);
+});
+
 // Neither list layout may depend on transient router state for synthetic IDs.
 for (const width of [390, 1280]) {
   test(`a strength session opens and reloads at width ${width}`, async ({ page }) => {
