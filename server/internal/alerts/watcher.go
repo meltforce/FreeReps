@@ -45,6 +45,7 @@ const (
 	MonitorHevyStale     = 9208
 	MonitorOpenGymSync   = 9209
 	MonitorOpenGymStale  = 9210
+	MonitorWhoopSync     = 9213 // 9211 and 9212 belong to the Garmin sync (#48)
 )
 
 // maxMsgLen keeps a message readable wherever it is displayed. The upstream error
@@ -63,6 +64,7 @@ var sourceConditions = []sourceCondition{
 	{source: "oura_sync", monitorID: MonitorOuraSync, service: ServiceNames[MonitorOuraSync]},
 	{source: "hevy_sync", monitorID: MonitorHevySync, service: ServiceNames[MonitorHevySync]},
 	{source: "opengym_sync", monitorID: MonitorOpenGymSync, service: ServiceNames[MonitorOpenGymSync]},
+	{source: "whoop_sync", monitorID: MonitorWhoopSync, service: ServiceNames[MonitorWhoopSync]},
 }
 
 // staleCondition is one polled data source whose runs can succeed while its
@@ -81,7 +83,8 @@ type staleCondition struct {
 // HealthLog uses for its `stale` verdict on polled sources. Withings stores a
 // row per weigh-in and Hevy and openGym per training session; these are
 // sporadic by design, and a 48-hour threshold would fire through every week
-// without training.
+// without training. WHOOP has no entry: where another source delivers the
+// stages of every night, its sync stores nothing and works as intended.
 var staleConditions = []staleCondition{
 	{source: "withings_sync", monitorID: MonitorWithingsStale, silence: 7 * 24 * time.Hour},
 	{source: "oura_sync", monitorID: MonitorOuraStale, silence: 48 * time.Hour},
@@ -142,6 +145,7 @@ var ServiceNames = map[int]string{
 	MonitorHevyStale:     "freereps - hevy data",
 	MonitorOpenGymSync:   "freereps - opengym sync",
 	MonitorOpenGymStale:  "freereps - opengym data",
+	MonitorWhoopSync:     "freereps - whoop sync",
 }
 
 // conditionTitle is the title a condition is sent under in the `ntfy` format,

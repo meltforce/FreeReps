@@ -475,8 +475,12 @@ func (p *Provider) processSleep(ctx context.Context, m models.HealthMetric, user
 				InBedStart: dp.InBedStart.Time,
 				InBedEnd:   dp.InBedEnd.Time,
 			}
-			if err := p.db.InsertSleepSession(ctx, row); err != nil {
+			stored, err := p.db.InsertSleepSession(ctx, row)
+			if err != nil {
 				return err
+			}
+			if !stored {
+				continue
 			}
 			result.SleepSessionsInserted++
 
@@ -488,7 +492,7 @@ func (p *Provider) processSleep(ctx context.Context, m models.HealthMetric, user
 				Time:       date.Add(12 * time.Hour),
 				UserID:     userID,
 				MetricName: "sleep_analysis",
-				Source:     "Health Auto Export",
+				Source:     storage.AggregatedSleepSource,
 				Client:     clientFrom(ctx),
 				Units:      "hr",
 				Qty:        &qty,

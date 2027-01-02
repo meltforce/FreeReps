@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -14,9 +15,13 @@ import (
 
 // InsertSleepSession upserts a sleep session a source delivered as a whole (one
 // per date per user). It replaces a session derived from stages and clears the
-// derived mark, so BackfillSleepSessions leaves the row alone from then on.
-func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow) error {
-	_, err := db.Pool.Exec(ctx,
+// derived mark, so BackfillSleepSessions leaves the row alone from then on. A
+// summary (UpsertSummarySleepSession) is only replaced by a session that
+// carries stages: Health Auto Export forwards the same night without them.
+// Returns false when the summary stayed; the caller then leaves out the
+// sleep_analysis metric of its session too.
+func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow) (bool, error) {
+	written, err := db.writeSession(ctx, row.UserID, row.Date,
 		`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		 ON CONFLICT (user_id, date) DO UPDATE SET
@@ -30,11 +35,57 @@ func (db *DB) InsertSleepSession(ctx context.Context, row models.SleepSessionRow
 		   sleep_end = EXCLUDED.sleep_end,
 		   in_bed_start = EXCLUDED.in_bed_start,
 		   in_bed_end = EXCLUDED.in_bed_end,
-		   derived = false`,
+		   derived = false,
+		   summary_source = NULL
+		 WHERE sleep_sessions.summary_source IS NULL
+		    OR EXCLUDED.core + EXCLUDED.deep + EXCLUDED.rem > 0`,
 		row.UserID, row.Date, row.TotalSleep, row.Asleep, row.Core, row.Deep, row.REM,
 		row.InBed, row.SleepStart, row.SleepEnd, row.InBedStart, row.InBedEnd)
 	if err != nil {
-		return fmt.Errorf("inserting sleep session: %w", err)
+		return false, fmt.Errorf("inserting sleep session: %w", err)
+	}
+	return written > 0, nil
+}
+
+// writeSession runs an upsert of the session of date. When that replaces a
+// summary (UpsertSummarySleepSession), the sleep_analysis metric stored with the
+// summary goes too: it would stay next to the metric of the new session, and
+// charts would show the total of a session that is gone. Returns the number of
+// sessions written.
+func (db *DB) writeSession(ctx context.Context, userID int, date time.Time, upsert string, args ...any) (int64, error) {
+	tx, err := db.Pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var summary *string
+	err = tx.QueryRow(ctx,
+		`SELECT summary_source FROM sleep_sessions WHERE user_id = $1 AND date = $2 FOR UPDATE`,
+		userID, date).Scan(&summary)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("reading stored session: %w", err)
+	}
+	tag, err := tx.Exec(ctx, upsert, args...)
+	if err != nil {
+		return 0, err
+	}
+	if summary != nil && tag.RowsAffected() > 0 {
+		if err := deleteSleepMetric(ctx, tx, userID, date, *summary); err != nil {
+			return 0, err
+		}
+	}
+	return tag.RowsAffected(), tx.Commit(ctx)
+}
+
+// deleteSleepMetric removes the sleep_analysis metric source has for the night
+// of date.
+func deleteSleepMetric(ctx context.Context, tx pgx.Tx, userID int, date time.Time, source string) error {
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM health_metrics
+		 WHERE user_id = $1 AND metric_name = 'sleep_analysis' AND source = $2 AND time = $3`,
+		userID, source, date.Add(12*time.Hour)); err != nil {
+		return fmt.Errorf("removing sleep_analysis metric of %s: %w", source, err)
 	}
 	return nil
 }
@@ -151,7 +202,8 @@ func (db *DB) SleepStageUserIDs(ctx context.Context) ([]int, error) {
 // for good. A derived session is removed when its stages are stored and no
 // longer produce a session on its date.
 // A session a source delivered as a whole (Oura, Health Auto Export aggregated)
-// is never overwritten or removed.
+// is never overwritten or removed. The exception is a summary without segments
+// (UpsertSummarySleepSession), which gives way to a night with stages.
 func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error {
 	userIDs, err := db.SleepStageUserIDs(ctx)
 	if err != nil {
@@ -178,6 +230,10 @@ func (db *DB) BackfillSleepSessions(ctx context.Context, log *slog.Logger) error
 // a derived session.
 const derivedSleepSource = "FreeReps Backfill"
 
+// AggregatedSleepSource is the source of the sleep_analysis metric written next
+// to a session Health Auto Export delivered as a whole.
+const AggregatedSleepSource = "Health Auto Export"
+
 // sleepRebuildMargin is how far around newly stored stages the stages are read
 // to derive the sessions those stages belong to. A session holds every sleep
 // period ending on its date, and a period reaches across nightGap-sized gaps,
@@ -203,10 +259,7 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 	db.sleepRebuildMu.Lock()
 	defer db.sleepRebuildMu.Unlock()
 
-	loc := db.location
-	if loc == nil {
-		loc = time.UTC
-	}
+	loc := db.Location()
 
 	readFrom := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	readTo := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -236,7 +289,7 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 		produced[session.Date] = true
 		// The IS DISTINCT FROM guard keeps an unchanged night from being
 		// rewritten.
-		tag, err := db.Pool.Exec(ctx,
+		rows, err := db.writeSession(ctx, session.UserID, session.Date,
 			`INSERT INTO sleep_sessions (user_id, date, total_sleep, asleep, core, deep, rem, in_bed, sleep_start, sleep_end, in_bed_start, in_bed_end, derived)
 			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true)
 			 ON CONFLICT (user_id, date) DO UPDATE SET
@@ -249,8 +302,12 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 			   sleep_start = EXCLUDED.sleep_start,
 			   sleep_end = EXCLUDED.sleep_end,
 			   in_bed_start = EXCLUDED.in_bed_start,
-			   in_bed_end = EXCLUDED.in_bed_end
-			 WHERE sleep_sessions.derived
+			   in_bed_end = EXCLUDED.in_bed_end,
+			   derived = true,
+			   summary_source = NULL
+			 WHERE (sleep_sessions.derived
+			        OR (sleep_sessions.summary_source IS NOT NULL
+			            AND EXCLUDED.core + EXCLUDED.deep + EXCLUDED.rem > 0))
 			   AND (sleep_sessions.total_sleep, sleep_sessions.asleep, sleep_sessions.core, sleep_sessions.deep,
 			        sleep_sessions.rem, sleep_sessions.in_bed, sleep_sessions.sleep_start, sleep_sessions.sleep_end,
 			        sleep_sessions.in_bed_start, sleep_sessions.in_bed_end)
@@ -264,7 +321,7 @@ func (db *DB) backfillUserSleepSessions(ctx context.Context, log *slog.Logger, u
 		if err != nil {
 			return written, fmt.Errorf("writing derived session: %w", err)
 		}
-		if tag.RowsAffected() == 0 {
+		if rows == 0 {
 			continue // unchanged, or delivered as a whole by a source
 		}
 		written++

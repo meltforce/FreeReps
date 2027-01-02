@@ -13,6 +13,7 @@ import OpenGymTab from "../components/settings/OpenGymTab";
 import OuraTab from "../components/settings/OuraTab";
 import SourcesTab from "../components/settings/SourcesTab";
 import UsersTab from "../components/settings/UsersTab";
+import WhoopTab from "../components/settings/WhoopTab";
 import WithingsTab from "../components/settings/WithingsTab";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 
@@ -26,6 +27,7 @@ const TABS = [
   { id: "sources", label: "Sources", render: () => <SourcesTab /> },
   { id: "oura", label: "Oura", render: () => <OuraTab /> },
   { id: "withings", label: "Withings", render: () => <WithingsTab /> },
+  { id: "whoop", label: "WHOOP", render: () => <WhoopTab /> },
   { id: "hevy", label: "Hevy", render: () => <HevyTab /> },
   { id: "opengym", label: "openGym", render: () => <OpenGymTab /> },
   { id: "front-page", label: "Front page", render: () => <FrontPageTab /> },

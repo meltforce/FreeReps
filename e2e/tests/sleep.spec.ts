@@ -41,3 +41,17 @@ for (const width of [390, 1280]) {
     await expect(main.getByTitle(/^Awake 0\D*30/)).toBeVisible();
   });
 }
+
+// Catches a WHOOP setup that cannot be completed: the redirect URL to register
+// missing, or the saved credentials not leading to the authorization step.
+test("Settings takes WHOOP credentials and offers the authorization", async ({ page }) => {
+  await page.goto("/settings?tab=whoop");
+  await expect(page.getByLabel("Redirect URI")).toHaveValue(/\/whoop\/callback$/);
+  await page.getByLabel("Client ID").fill("example-id");
+  await page.getByLabel("Client secret").fill("example-secret");
+  await page.getByRole("button", { name: "Save credentials" }).click();
+  await expect(page.getByRole("button", { name: "Authorize with WHOOP" })).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByRole("button", { name: "Save credentials" })).toBeVisible();
+});

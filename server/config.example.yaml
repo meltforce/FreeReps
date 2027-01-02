@@ -66,6 +66,9 @@ withings:
   sync_interval: "30m"   # how often to poll Withings (per-user creds configured in Settings UI)
   backfill_days: 90      # days of history to fetch on first sync
 
+whoop:
+  sync_interval: "30m"   # how often to poll WHOOP (per-user creds configured in Settings UI)
+
 # Alerts: a POST to an ntfy topic, one monitor id per condition. `format: ntfy`
 # sends a text notification with title and priority; `format: kuma-json` sends
 # Uptime Kuma's webhook object for a program to parse. See the Alerts section of

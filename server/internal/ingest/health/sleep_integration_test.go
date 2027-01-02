@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/claude/freereps/internal/models"
 	"github.com/claude/freereps/internal/storage"
@@ -280,5 +281,65 @@ func TestOuraClaimsSleepBehindWithings(t *testing.T) {
 	}
 	if n := countSleepStages(t, db); n != 0 {
 		t.Errorf("wrote %d sleep stages, want 0 — the Oura sync already delivers this night", n)
+	}
+}
+
+// TestAggregatedNightYieldsToSummary catches Health Auto Export's total staying
+// in the metric charts for a night whose session holds WHOOP's figures, whether
+// the export arrives before the WHOOP sync or again after it.
+func TestAggregatedNightYieldsToSummary(t *testing.T) {
+	db := sleepTestDB(t)
+	ctx := context.Background()
+	clearNight := func() {
+		for _, table := range []string{"sleep_sessions", "health_metrics"} {
+			if _, err := db.Pool.Exec(ctx, `DELETE FROM `+table+` WHERE user_id = $1`, sleepTestUser); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	clearNight()
+	t.Cleanup(clearNight)
+
+	raw := `{"data":{"metrics":[{"name":"sleep_analysis","units":"hr","data":[{
+	  "date":"2026-03-02 00:00:00 +0100","totalSleep":6.5,"asleep":6.5,"core":0,"deep":0,"rem":0,"inBed":8,
+	  "sleepStart":"2026-03-01 23:00:00 +0100","sleepEnd":"2026-03-02 07:00:00 +0100",
+	  "inBedStart":"2026-03-01 23:00:00 +0100","inBedEnd":"2026-03-02 07:00:00 +0100"}]}]}}`
+	p := NewProvider(db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	deliver := func() {
+		var payload models.HealthPayload
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Ingest(ctx, &payload, sleepTestUser); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sources := func() (s string) {
+		if err := db.Pool.QueryRow(ctx,
+			`SELECT COALESCE(string_agg(source, ',' ORDER BY source), '') FROM health_metrics
+			 WHERE user_id = $1 AND metric_name = 'sleep_analysis'`, sleepTestUser).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	deliver()
+	if got := sources(); got != storage.AggregatedSleepSource {
+		t.Fatalf("sleep_analysis from %q before the summary", got)
+	}
+	start := time.Date(2026, 3, 1, 22, 0, 0, 0, time.UTC)
+	if _, err := db.UpsertSummarySleepSession(ctx, models.SleepSessionRow{
+		UserID: sleepTestUser, Date: time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC),
+		TotalSleep: 7, Asleep: 7, Core: 4, Deep: 1, REM: 2, InBed: 8,
+		SleepStart: start, SleepEnd: start.Add(8 * time.Hour), InBedStart: start, InBedEnd: start.Add(8 * time.Hour),
+	}, "WHOOP"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sources(); got != "WHOOP" {
+		t.Errorf("sleep_analysis from %q after the summary, want WHOOP", got)
+	}
+	deliver()
+	if got := sources(); got != "WHOOP" {
+		t.Errorf("sleep_analysis from %q after a second delivery, want WHOOP", got)
 	}
 }

@@ -98,7 +98,7 @@ func TestBackfillLeavesDeliveredSessionAlone(t *testing.T) {
 	if err := db.BackfillSleepSessions(ctx, log); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.InsertSleepSession(ctx, models.SleepSessionRow{
+	if _, err := db.InsertSleepSession(ctx, models.SleepSessionRow{
 		UserID: sleepTestUser, Date: dec(2, 0, 0), TotalSleep: 6.9,
 		SleepStart: dec(1, 23, 0), SleepEnd: dec(2, 7, 0), InBedStart: dec(1, 23, 0), InBedEnd: dec(2, 7, 0),
 	}); err != nil {
@@ -229,7 +229,7 @@ func TestChangedZoneMovesTheDerivedSessions(t *testing.T) {
 	}
 	wantSleep(t, db, map[string]float64{"2026-12-05": 8})
 
-	if err := db.InsertSleepSession(ctx, models.SleepSessionRow{
+	if _, err := db.InsertSleepSession(ctx, models.SleepSessionRow{
 		UserID: sleepTestUser, Date: dec(3, 0, 0), TotalSleep: 6.9,
 		SleepStart: dec(2, 23, 0), SleepEnd: dec(3, 7, 0), InBedStart: dec(2, 23, 0), InBedEnd: dec(3, 7, 0),
 	}); err != nil {
